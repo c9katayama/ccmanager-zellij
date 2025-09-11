@@ -1,4 +1,4 @@
-# CCManager - Claude Code Session Manager
+# CCManager - Cusor/Codex/Claude Code Session Manager with Zellij
 
 CCManager is a TUI application for managing multiple AI coder sessions across Git worktrees.
 
