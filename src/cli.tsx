@@ -79,7 +79,7 @@ async function launchInZellij(): Promise<void> {
 	console.log('📋 What will happen:');
 	console.log('   1. A unique Zellij session will be created');
 	console.log('   2. You will be placed inside the Zellij environment');
-	console.log('   3. CCManager will start automatically via configuration');
+	console.log('   3. CCManager will start automatically inside Zellij');
 	console.log('');
 	console.log(
 		"💡 If CCManager doesn't start automatically, run: ccmanager --no-zellij",
@@ -96,19 +96,42 @@ async function launchInZellij(): Promise<void> {
 
 		console.log(`🎯 Creating new Zellij session: ${sessionName}`);
 
-		// Create new session with unique name to avoid conflicts
-		const zellijProcess = spawn('zellij', ['attach', '--create', sessionName], {
-			stdio: 'inherit',
-			cwd: process.cwd(),
-			env: {
-				...process.env,
-				ZELLIJ_CONFIG_DIR:
-					process.env['ZELLIJ_CONFIG_DIR'] ||
-					`${process.env['HOME']}/.config/zellij`,
-				// Set environment variable so we can detect we need to run ccmanager
-				CCMANAGER_AUTO_START: '1',
+		// Prepare a temporary layout that auto-runs ccmanager inside Zellij
+		const {promises: fs} = await import('fs');
+		const os = await import('os');
+		const path = await import('path');
+
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ccmanager-zellij-'));
+		const layoutPath = path.join(tempDir, 'layout.kdl');
+
+		// Zellij layout to run ccmanager inside a pane using direct command
+		const layoutContent = `layout {
+  tab name="CCManager" {
+    pane {
+      cwd "${process.cwd()}"
+      command "ccmanager"
+      args "--no-zellij"
+    }
+  }
+}`;
+
+		await fs.writeFile(layoutPath, layoutContent, 'utf8');
+
+		// Launch Zellij with the layout and a unique session
+		const zellijProcess = spawn(
+			'zellij',
+			['--layout', layoutPath, 'attach', '--create', sessionName],
+			{
+				stdio: 'inherit',
+				cwd: process.cwd(),
+				env: {
+					...process.env,
+					ZELLIJ_CONFIG_DIR:
+						process.env['ZELLIJ_CONFIG_DIR'] ||
+						`${process.env['HOME']}/.config/zellij`,
+				},
 			},
-		});
+		);
 
 		zellijProcess.on('error', error => {
 			console.error('❌ Failed to start Zellij:');
