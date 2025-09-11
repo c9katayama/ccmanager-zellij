@@ -1,11 +1,55 @@
 import path from 'path';
+import {execSync} from 'child_process';
+
+/**
+ * Get the project name from the current git repository
+ */
+export function getProjectName(rootPath?: string): string {
+	try {
+		const workingDir = rootPath || process.cwd();
+		
+		// Try to get the project name from git remote origin URL first
+		try {
+			const remoteUrl = execSync('git remote get-url origin', {
+				cwd: workingDir,
+				encoding: 'utf8',
+			}).trim();
+			
+			// Extract project name from various Git URL formats
+			// Examples:
+			// https://github.com/user/project.git -> project
+			// git@github.com:user/project.git -> project
+			// /path/to/project.git -> project
+			const match = remoteUrl.match(/\/([^\/]+?)(?:\.git)?$/);
+			if (match && match[1]) {
+				return match[1];
+			}
+		} catch {
+			// If remote origin doesn't exist, fall back to directory name
+		}
+		
+		// Fall back to using the git repository root directory name
+		const gitRoot = execSync('git rev-parse --show-toplevel', {
+			cwd: workingDir,
+			encoding: 'utf8',
+		}).trim();
+		
+		return path.basename(gitRoot);
+	} catch {
+		// If not in a git repository, use current directory name
+		const workingDir = rootPath || process.cwd();
+		return path.basename(workingDir);
+	}
+}
 
 export function generateWorktreeDirectory(
 	branchName: string,
 	pattern?: string,
+	rootPath?: string,
 ): string {
-	// Default pattern if not specified
-	const defaultPattern = '../{branch}';
+	// New default pattern: place under project in "worktrees" directory
+	const projectName = getProjectName(rootPath);
+	const defaultPattern = `worktrees/{project}-{branch}`;
 	const activePattern = pattern || defaultPattern;
 
 	// Sanitize branch name for filesystem
@@ -18,6 +62,7 @@ export function generateWorktreeDirectory(
 
 	// Replace placeholders in pattern
 	const directory = activePattern
+		.replace('{project}', projectName)
 		.replace('{branch}', sanitizedBranch)
 		.replace('{branch-name}', sanitizedBranch);
 

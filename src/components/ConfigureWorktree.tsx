@@ -4,6 +4,7 @@ import SelectInput from 'ink-select-input';
 import TextInput from 'ink-text-input';
 import {configurationManager} from '../services/configurationManager.js';
 import {shortcutManager} from '../services/shortcutManager.js';
+import {getProjectName} from '../utils/worktreeUtils.js';
 
 interface ConfigureWorktreeProps {
 	onComplete: () => void;
@@ -21,8 +22,10 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 	const [autoDirectory, setAutoDirectory] = useState(
 		worktreeConfig.autoDirectory,
 	);
+	const projectName = getProjectName();
+	const defaultPattern = `worktrees/{project}-{branch}`;
 	const [pattern, setPattern] = useState(
-		worktreeConfig.autoDirectoryPattern || '../{branch}',
+		worktreeConfig.autoDirectoryPattern || defaultPattern,
 	);
 	const [editMode, setEditMode] = useState<EditMode>('menu');
 	const [tempPattern, setTempPattern] = useState(pattern);
@@ -100,7 +103,13 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 
 				<Box marginBottom={1}>
 					<Text dimColor>
-						Available placeholders: {'{branch}'} - full branch name
+						Available placeholders: {'{project}'} - project name, {'{branch}'} - branch name
+					</Text>
+				</Box>
+
+				<Box marginBottom={1}>
+					<Text dimColor>
+						Default pattern: {defaultPattern}
 					</Text>
 				</Box>
 
@@ -110,7 +119,7 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 						value={tempPattern}
 						onChange={setTempPattern}
 						onSubmit={handlePatternSubmit}
-						placeholder="../{branch}"
+						placeholder={defaultPattern}
 					/>
 				</Box>
 
@@ -137,7 +146,9 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 				<Box marginBottom={1}>
 					<Text>
 						Example: branch &quot;feature/my-feature&quot; → directory &quot;
-						{pattern.replace('{branch}', 'feature-my-feature')}&quot;
+						{pattern
+							.replace('{project}', projectName)
+							.replace('{branch}', 'feature-my-feature')}&quot;
 					</Text>
 				</Box>
 			)}

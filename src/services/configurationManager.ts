@@ -65,7 +65,7 @@ export class ConfigurationManager {
 		}
 		if (!this.config.worktree) {
 			this.config.worktree = {
-				autoDirectory: false,
+				autoDirectory: true,
 			};
 		}
 	}
@@ -129,7 +129,7 @@ export class ConfigurationManager {
 	getWorktreeConfig(): WorktreeConfig {
 		return (
 			this.config.worktree || {
-				autoDirectory: false,
+				autoDirectory: true,
 			}
 		);
 	}

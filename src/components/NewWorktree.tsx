@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useMemo} from 'react';
 import {Box, Text, useInput} from 'ink';
 import TextInput from 'ink-text-input';
 import {shortcutManager} from '../services/shortcutManager.js';
@@ -8,19 +8,19 @@ import {generateWorktreeDirectory} from '../utils/worktreeUtils.js';
 interface NewWorktreeProps {
 	onComplete: (path: string, branch: string) => void;
 	onCancel: () => void;
+	rootPath?: string;
 }
 
 type Step = 'path' | 'branch';
 
-const NewWorktree: React.FC<NewWorktreeProps> = ({onComplete, onCancel}) => {
-	const worktreeConfig = configurationManager.getWorktreeConfig();
+const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCancel, rootPath}) => {
+	const worktreeConfig = useMemo(() => configurationManager.getWorktreeConfig(), []);
 	const isAutoDirectory = worktreeConfig.autoDirectory;
 
 	// Adjust initial step based on auto directory mode
 	const [step, setStep] = useState<Step>(isAutoDirectory ? 'branch' : 'path');
 	const [path, setPath] = useState('');
 	const [branch, setBranch] = useState('');
-	const [generatedPath, setGeneratedPath] = useState('');
 
 	useInput((input, key) => {
 		if (shortcutManager.matchesShortcut('cancel', input, key)) {
@@ -43,6 +43,7 @@ const NewWorktree: React.FC<NewWorktreeProps> = ({onComplete, onCancel}) => {
 				const autoPath = generateWorktreeDirectory(
 					value.trim(),
 					worktreeConfig.autoDirectoryPattern,
+					rootPath,
 				);
 				onComplete(autoPath, value.trim());
 			} else {
@@ -51,16 +52,17 @@ const NewWorktree: React.FC<NewWorktreeProps> = ({onComplete, onCancel}) => {
 		}
 	};
 
-	// Update generated path preview when branch changes in auto mode
-	useEffect(() => {
+	// Generate path preview for auto directory mode
+	const generatedPath = useMemo(() => {
 		if (isAutoDirectory && branch) {
-			const autoPath = generateWorktreeDirectory(
+			return generateWorktreeDirectory(
 				branch,
 				worktreeConfig.autoDirectoryPattern,
+				rootPath,
 			);
-			setGeneratedPath(autoPath);
 		}
-	}, [branch, isAutoDirectory, worktreeConfig.autoDirectoryPattern]);
+		return '';
+	}, [branch, isAutoDirectory, worktreeConfig.autoDirectoryPattern, rootPath]);
 
 	return (
 		<Box flexDirection="column">
@@ -135,6 +137,6 @@ const NewWorktree: React.FC<NewWorktreeProps> = ({onComplete, onCancel}) => {
 			</Box>
 		</Box>
 	);
-};
+});
 
 export default NewWorktree;

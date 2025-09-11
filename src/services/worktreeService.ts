@@ -83,6 +83,10 @@ export class WorktreeService {
 		return existsSync(path.join(this.rootPath, '.git'));
 	}
 
+	getRootPath(): string {
+		return this.rootPath;
+	}
+
 	createWorktree(
 		worktreePath: string,
 		branch: string,

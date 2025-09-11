@@ -11,6 +11,7 @@ https://github.com/user-attachments/assets/a6d80e73-dc06-4ef8-849d-e3857f6c7024
 - Switch between sessions seamlessly
 - Visual status indicators for session states (busy, waiting, idle)
 - Create, merge, and delete worktrees from within the app
+- **Smart Worktree Placement**: Automatically creates worktrees outside the main project to prevent accidental commits
 - Configurable keyboard shortcuts
 - Status change hooks for automation and notifications
 
@@ -143,6 +144,31 @@ Note: Shortcuts from `shortcuts.json` will be automatically migrated to `config.
   - Ctrl+C
   - Ctrl+D
   - Ctrl+[ (equivalent to Escape)
+
+## Worktree Management
+
+### Smart Worktree Placement
+
+CCManager automatically creates worktrees under your project directory in a dedicated `worktrees/` folder. For example:
+
+- If your project is named `A`, worktrees are created in `A/worktrees/`
+- Branch `feature/X` becomes `A/worktrees/A-feature-X`
+- Branch `bugfix/login-issue` (project `myproject`) becomes `myproject/worktrees/myproject-bugfix-login-issue`
+
+### Configuring Worktree Placement
+
+You can customize the worktree directory pattern through the Configuration menu:
+
+1. Select "Configuration" → "Configure Worktree Settings"
+2. Enable "Auto Directory" to use automatic placement
+3. Customize the pattern using placeholders:
+   - `{project}` - Your project name (auto-detected from Git repository)
+   - `{branch}` - The branch name (sanitized for filesystem)
+
+Example patterns:
+- `worktrees/{project}-{branch}` (default)
+- `../worktrees/{project}/{branch}`
+- `/tmp/{project}-wt/{branch}`
 
 ## Status Change Hooks
 

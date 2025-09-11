@@ -51,6 +51,7 @@ const App: React.FC = React.memo(function App() {
 
 	const sessionManager = sessionManagerRef.current;
 	const worktreeService = worktreeServiceRef.current;
+	const rootPath = React.useMemo(() => worktreeService.getRootPath(), [worktreeService]);
 	const [activeSession, setActiveSession] = useState<SessionType | null>(null);
 	const [selectedWorktree, setSelectedWorktree] = useState<Worktree | null>(
 		null,
@@ -142,24 +143,40 @@ const App: React.FC = React.memo(function App() {
 	const handleSelectWorktree = async (worktree: Worktree) => {
 		// Check if this is the new worktree option
 		if (worktree.path === '') {
+			// Clear screen before showing new worktree view
+			if (process.stdout.isTTY) {
+				process.stdout.write('\x1B[2J\x1B[H');
+			}
 			setView('new-worktree');
 			return;
 		}
 
 		// Check if this is the delete worktree option
 		if (worktree.path === 'DELETE_WORKTREE') {
+			// Clear screen before showing delete worktree view
+			if (process.stdout.isTTY) {
+				process.stdout.write('\x1B[2J\x1B[H');
+			}
 			setView('delete-worktree');
 			return;
 		}
 
 		// Check if this is the merge worktree option
 		if (worktree.path === 'MERGE_WORKTREE') {
+			// Clear screen before showing merge worktree view
+			if (process.stdout.isTTY) {
+				process.stdout.write('\x1B[2J\x1B[H');
+			}
 			setView('merge-worktree');
 			return;
 		}
 
 		// Check if this is the configuration option
 		if (worktree.path === 'CONFIGURATION') {
+			// Clear screen before showing configuration view
+			if (process.stdout.isTTY) {
+				process.stdout.write('\x1B[2J\x1B[H');
+			}
 			setView('configuration');
 			return;
 		}
@@ -612,8 +629,10 @@ const App: React.FC = React.memo(function App() {
 					</Box>
 				)}
 				<NewWorktree
+					key="new-worktree"
 					onComplete={handleCreateWorktree}
 					onCancel={handleCancelNewWorktree}
+					rootPath={rootPath}
 				/>
 			</Box>
 		);
