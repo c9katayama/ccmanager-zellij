@@ -208,7 +208,14 @@ const Menu: React.FC<MenuProps> = React.memo(function Menu({
 				)}
 			</Box>
 
-			<SelectInput items={items} onSelect={handleSelect} isFocused={true} />
+			<SelectInput
+				items={items}
+				onSelect={handleSelect}
+				isFocused={true}
+				itemComponent={({isSelected, label}) => (
+					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+				)}
+			/>
 
 			<Box marginTop={1} flexDirection="column">
 				<Text dimColor>

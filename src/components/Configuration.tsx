@@ -78,7 +78,14 @@ const Configuration: React.FC<ConfigurationProps> = ({onComplete}) => {
 				<Text dimColor>Select a configuration option:</Text>
 			</Box>
 
-			<SelectInput items={menuItems} onSelect={handleSelect} isFocused={true} />
+			<SelectInput
+				items={menuItems}
+				onSelect={handleSelect}
+				isFocused={true}
+				itemComponent={({isSelected, label}) => (
+					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+				)}
+			/>
 		</Box>
 	);
 };

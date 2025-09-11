@@ -176,6 +176,9 @@ const ConfigureShortcuts: React.FC<ConfigureShortcutsProps> = ({
 				items={shortcutItems}
 				onSelect={handleSelect}
 				isFocused={true}
+				itemComponent={({isSelected, label}) => (
+					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+				)}
 			/>
 
 			<Box marginTop={1}>

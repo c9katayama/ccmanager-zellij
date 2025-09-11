@@ -190,6 +190,9 @@ const ConfigureHooks: React.FC<ConfigureHooksProps> = ({onComplete}) => {
 				items={getMenuItems()}
 				onSelect={handleMenuSelect}
 				isFocused={true}
+				itemComponent={({isSelected, label}) => (
+					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+				)}
 			/>
 
 			<Box marginTop={1}>

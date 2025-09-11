@@ -23,7 +23,7 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 		worktreeConfig.autoDirectory,
 	);
 	const projectName = getProjectName();
-	const defaultPattern = `worktrees/{project}-{branch}`;
+	const defaultPattern = `../{project}-worktrees/{project}-{branch}`;
 	const [pattern, setPattern] = useState(
 		worktreeConfig.autoDirectoryPattern || defaultPattern,
 	);
@@ -157,6 +157,9 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 				items={menuItems}
 				onSelect={handleMenuSelect}
 				isFocused={true}
+				itemComponent={({isSelected, label}) => (
+					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+				)}
 			/>
 
 			<Box marginTop={1}>

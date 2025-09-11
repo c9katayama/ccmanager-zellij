@@ -85,13 +85,13 @@ describe('generateWorktreeDirectory', () => {
 	});
 
 	describe('with new default pattern', () => {
-		it('should generate directory with features folder and project-branch', () => {
+		it('should generate directory with sibling worktrees folder and project-branch', () => {
 			mockExecSync
 				.mockReturnValueOnce('https://github.com/user/hoge.git\n')
 				.mockReturnValueOnce('/path/to/hoge\n');
 
 			expect(generateWorktreeDirectory('feature/my-feature')).toBe(
-				'worktrees/hoge-feature-my-feature',
+				'../hoge-worktrees/hoge-feature-my-feature',
 			);
 		});
 
@@ -101,7 +101,7 @@ describe('generateWorktreeDirectory', () => {
 				.mockReturnValueOnce('/path/to/awesome-project\n');
 
 			expect(generateWorktreeDirectory('bugfix/fix-123')).toBe(
-				'worktrees/awesome-project-bugfix-fix-123',
+				'../awesome-project-worktrees/awesome-project-bugfix-fix-123',
 			);
 		});
 
@@ -110,8 +110,8 @@ describe('generateWorktreeDirectory', () => {
 				.mockReturnValueOnce('https://github.com/user/myproject.git\n')
 				.mockReturnValueOnce('/path/to/myproject\n');
 
-			expect(generateWorktreeDirectory('main')).toBe('worktrees/myproject-main');
-			expect(generateWorktreeDirectory('develop')).toBe('worktrees/myproject-develop');
+			expect(generateWorktreeDirectory('main')).toBe('../myproject-worktrees/myproject-main');
+			expect(generateWorktreeDirectory('develop')).toBe('../myproject-worktrees/myproject-develop');
 		});
 
 		it('should sanitize branch names properly', () => {
@@ -120,7 +120,7 @@ describe('generateWorktreeDirectory', () => {
 				.mockReturnValueOnce('/path/to/testproject\n');
 
 			expect(generateWorktreeDirectory('feature/my@feature!')).toBe(
-				'worktrees/testproject-feature-myfeature',
+				'../testproject-worktrees/testproject-feature-myfeature',
 			);
 		});
 	});
@@ -134,9 +134,9 @@ describe('generateWorktreeDirectory', () => {
 			expect(
 				generateWorktreeDirectory(
 					'feature/my-feature',
-					'worktrees/{project}-{branch}',
+					'../{project}-worktrees/{project}-{branch}',
 				),
-			).toBe('worktrees/myproject-feature-my-feature');
+			).toBe('../myproject-worktrees/myproject-feature-my-feature');
 		});
 
 		it('should use custom pattern with both {project} and {branch} placeholders', () => {

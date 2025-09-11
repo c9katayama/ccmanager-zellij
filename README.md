@@ -152,11 +152,11 @@ Note: Shortcuts from `shortcuts.json` will be automatically migrated to `config.
 
 ### Smart Worktree Placement
 
-CCManager automatically creates worktrees under your project directory in a dedicated `worktrees/` folder. For example:
+CCManager automatically creates worktrees in a sibling folder to your project. For example:
 
-- If your project is named `A`, worktrees are created in `A/worktrees/`
-- Branch `feature/X` becomes `A/worktrees/A-feature-X`
-- Branch `bugfix/login-issue` (project `myproject`) becomes `myproject/worktrees/myproject-bugfix-login-issue`
+- If your project is named `A`, worktrees are created in `../A-worktrees/`
+- Branch `feature/X` becomes `../A-worktrees/A-feature-X`
+- Branch `bugfix/login-issue` (project `myproject`) becomes `../myproject-worktrees/myproject-bugfix-login-issue`
 
 ### Default placement and configuration
 
@@ -183,7 +183,7 @@ You can customize the worktree directory pattern through the Configuration menu:
    - `{branch}` - The branch name (sanitized for filesystem)
 
 Example patterns:
-- `worktrees/{project}-{branch}` (default)
+- `../{project}-worktrees/{project}-{branch}` (default)
 - `../worktrees/{project}/{branch}`
 - `/tmp/{project}-wt/{branch}`
 

@@ -49,7 +49,7 @@ export function generateWorktreeDirectory(
 ): string {
 	// New default pattern: place under project in "worktrees" directory
 	const projectName = getProjectName(rootPath);
-	const defaultPattern = `worktrees/{project}-{branch}`;
+	const defaultPattern = `../{project}-worktrees/{project}-{branch}`;
 	const activePattern = pattern || defaultPattern;
 
 	// Sanitize branch name for filesystem
@@ -60,11 +60,11 @@ export function generateWorktreeDirectory(
 		.replace(/^-+|-+$/g, '') // Remove leading/trailing dashes
 		.toLowerCase(); // Convert to lowercase for consistency
 
-	// Replace placeholders in pattern
-	const directory = activePattern
-		.replace('{project}', projectName)
-		.replace('{branch}', sanitizedBranch)
-		.replace('{branch-name}', sanitizedBranch);
+	// Replace placeholders in pattern (support multiple occurrences)
+	let directory = activePattern;
+	directory = directory.split('{project}').join(projectName);
+	directory = directory.split('{branch}').join(sanitizedBranch);
+	directory = directory.split('{branch-name}').join(sanitizedBranch);
 
 	// Ensure the path is relative to the repository root
 	return path.normalize(directory);

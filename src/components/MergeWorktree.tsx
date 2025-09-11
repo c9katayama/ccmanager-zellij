@@ -99,6 +99,9 @@ const MergeWorktree: React.FC<MergeWorktreeProps> = ({
 					items={branchItems}
 					onSelect={handleSelectSource}
 					isFocused={true}
+					itemComponent={({isSelected, label}) => (
+						<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+					)}
 				/>
 
 				<Box marginTop={1}>
@@ -133,6 +136,9 @@ const MergeWorktree: React.FC<MergeWorktreeProps> = ({
 					items={branchItems}
 					onSelect={handleSelectTarget}
 					isFocused={true}
+					itemComponent={({isSelected, label}) => (
+						<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+					)}
 				/>
 
 				<Box marginTop={1}>

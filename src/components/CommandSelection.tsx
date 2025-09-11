@@ -73,7 +73,14 @@ const CommandSelection: React.FC<CommandSelectionProps> = ({
 				</Text>
 			</Box>
 
-			<SelectInput items={options} onSelect={handleSelect} isFocused={true} />
+			<SelectInput
+				items={options}
+				onSelect={handleSelect}
+				isFocused={true}
+				itemComponent={({isSelected, label}) => (
+					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
+				)}
+			/>
 
 			<Box marginTop={1}>
 				<Text dimColor>
