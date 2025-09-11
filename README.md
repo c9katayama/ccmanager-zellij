@@ -1,6 +1,6 @@
 # CCManager - Claude Code Session Manager
 
-CCManager is a TUI application for managing multiple Claude Code sessions across Git worktrees.
+CCManager is a TUI application for managing multiple AI coder sessions across Git worktrees.
 
 https://github.com/user-attachments/assets/a6d80e73-dc06-4ef8-849d-e3857f6c7024
 
@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/a6d80e73-dc06-4ef8-849d-e3857f6c7024
 
 ## Why CCManager over Claude Squad?
 
-Both tools solve the same problem - managing multiple Claude Code sessions - but take different approaches.
+Both tools solve the same problem - managing multiple AI Coder sessions - but take different approaches.
 
 **If you love tmux-based workflows, stick with Claude Squad!** It's a great tool that leverages tmux's power for session management.
 
