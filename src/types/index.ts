@@ -5,7 +5,7 @@ export type Terminal = InstanceType<typeof pkg.Terminal>;
 
 export type SessionState = 'idle' | 'busy' | 'waiting_input';
 
-export type CommandType = 'claude' | 'codex';
+export type CommandType = 'claude' | 'codex' | 'cursor';
 
 export interface Worktree {
 	path: string;

@@ -19,6 +19,8 @@ import {
 	CommandAvailability,
 } from '../utils/commandChecker.js';
 
+const mapCommand = (c: CommandType): 'claude' | 'codex' => (c === 'cursor' ? 'claude' : c);
+
 // Global flag to prevent title duplication
 let titleRendered = false;
 
@@ -241,12 +243,13 @@ const App: React.FC = React.memo(function App() {
 						const zellijResult = await ZellijService.createWorktreeTab(
 							worktree.path,
 							branchName,
-							defaultCommand,
+							(defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex',
 						);
 
 						if (zellijResult.success) {
 							// Create a placeholder session for status tracking
-							sessionManager.createSession(worktree.path, defaultCommand, true);
+							const mapped = (defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex';
+							sessionManager.createSession(worktree.path, mapped, true);
 
 							console.log(
 								'Successfully created Zellij session for worktree:',
@@ -263,9 +266,10 @@ const App: React.FC = React.memo(function App() {
 							);
 
 							// Fallback to regular session
+							const mapped = (defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex';
 							const session = sessionManager.createSession(
 								worktree.path,
-								defaultCommand,
+								mapped,
 							);
 							setActiveSession(session);
 							setView('session');
@@ -282,9 +286,10 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create session directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
-						session = sessionManager.createSession(
+						const mapped = (defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex';
+						let session = sessionManager.createSession(
 							worktree.path,
-							defaultCommand,
+							mapped,
 						);
 						setActiveSession(session);
 						setView('session');
@@ -377,17 +382,37 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create Zellij tab directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
+						if (defaultCommand === 'cursor') {
+							try {
+								const {execSync} = await import('node:child_process');
+								try {
+									execSync(`cursor "${newWorktree.path}"`, {stdio: 'ignore'});
+								} catch {
+									execSync(`open -a Cursor "${newWorktree.path}"`, {
+										stdio: 'ignore',
+									});
+								}
+								console.log('Opened in Cursor:', newWorktree.path);
+								handleReturnToMenu();
+								return;
+							} catch (e) {
+								console.error('Failed to open in Cursor:', e);
+								setError('Failed to open in Cursor');
+								setView('new-worktree');
+								return;
+							}
+						}
 						const zellijResult = await ZellijService.createWorktreeTab(
 							newWorktree.path,
 							branch,
-							defaultCommand,
+							mapCommand(defaultCommand),
 						);
 
 						if (zellijResult.success) {
 							// Create a placeholder session for status tracking
 							sessionManager.createSession(
 								newWorktree.path,
-								defaultCommand,
+								mapCommand(defaultCommand),
 								true,
 							);
 
@@ -418,9 +443,29 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create session directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
+						if (defaultCommand === 'cursor') {
+							try {
+								const {execSync} = await import('node:child_process');
+								try {
+									execSync(`cursor "${newWorktree.path}"`, {stdio: 'ignore'});
+								} catch {
+									execSync(`open -a Cursor "${newWorktree.path}"`, {
+										stdio: 'ignore',
+									});
+								}
+								console.log('Opened in Cursor:', newWorktree.path);
+								handleReturnToMenu();
+								return;
+							} catch (e) {
+								console.error('Failed to open in Cursor:', e);
+								setError('Failed to open in Cursor');
+								setView('new-worktree');
+								return;
+							}
+						}
 						const session = sessionManager.createSession(
 							newWorktree.path,
-							defaultCommand,
+							mapCommand(defaultCommand),
 						);
 						setActiveSession(session);
 						setView('session');
@@ -525,15 +570,37 @@ const App: React.FC = React.memo(function App() {
 		if (isZellijAvailable && isInsideZellij) {
 			// Use Zellij to create a new tab/pane
 			const branchName = selectedWorktree.branch.replace('refs/heads/', '');
+			if (commandType === 'cursor') {
+				// Open folder in Cursor editor and return to menu
+				try {
+					const {execSync} = await import('node:child_process');
+					try {
+						execSync(`cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
+					} catch {
+						// Fallback to macOS open
+						execSync(`open -a Cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
+					}
+					console.log('Opened in Cursor:', selectedWorktree.path);
+					setSelectedWorktree(null);
+					handleReturnToMenu();
+					return;
+				} catch (e) {
+					console.error('Failed to open in Cursor:', e);
+					setError('Failed to open in Cursor');
+					setView('command-selection');
+					return;
+				}
+			}
+
 			const zellijResult = await ZellijService.createWorktreeTab(
 				selectedWorktree.path,
 				branchName,
-				commandType,
+				mapCommand(commandType),
 			);
 
 			if (zellijResult.success) {
 				// Create a placeholder session for status tracking
-				sessionManager.createSession(selectedWorktree.path, commandType, true);
+				sessionManager.createSession(selectedWorktree.path, mapCommand(commandType), true);
 
 				console.log(
 					'Successfully created Zellij session via command selection:',
@@ -553,7 +620,7 @@ const App: React.FC = React.memo(function App() {
 				// Fallback to regular session
 				const session = sessionManager.createSession(
 					selectedWorktree.path,
-					commandType,
+					mapCommand(commandType),
 				);
 				setActiveSession(session);
 				setSelectedWorktree(null);
@@ -561,9 +628,30 @@ const App: React.FC = React.memo(function App() {
 			}
 		} else {
 			// Fallback to traditional session management
+			if (commandType === 'cursor') {
+				try {
+					const {execSync} = await import('node:child_process');
+					try {
+						execSync(`cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
+					} catch {
+						execSync(`open -a Cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
+					}
+					console.log('Opened in Cursor:', selectedWorktree.path);
+					setSelectedWorktree(null);
+					handleReturnToMenu();
+					return;
+				} catch (e) {
+					console.error('Failed to open in Cursor:', e);
+					setError('Failed to open in Cursor');
+					setView('command-selection');
+					return;
+				}
+			}
+
+			const mapped = mapCommand(commandType);
 			const session = sessionManager.createSession(
 				selectedWorktree.path,
-				commandType,
+				mapped,
 			);
 			setActiveSession(session);
 			setSelectedWorktree(null);

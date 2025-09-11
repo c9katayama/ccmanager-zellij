@@ -4,6 +4,7 @@ import {CommandType} from '../types/index.js';
 export interface CommandAvailability {
 	claude: boolean;
 	codex: boolean;
+	cursor: boolean;
 	available: CommandType[];
 }
 
@@ -30,14 +31,26 @@ function isCommandAvailable(command: string): boolean {
 export function checkCommandAvailability(): CommandAvailability {
 	const claude = isCommandAvailable('claude');
 	const codex = isCommandAvailable('codex');
+	// Cursor CLI: prefer `cursor` if present; fallback to `open -a Cursor`
+	const cursorCli = isCommandAvailable('cursor');
+	let cursor = cursorCli;
+	if (!cursorCli && process.platform === 'darwin') {
+ 		try {
+ 			// Check if the app exists (open -Ra exits 0 if found)
+ 			execSync('open -Ra Cursor', {stdio: 'ignore'});
+ 			cursor = true;
+ 		} catch {}
+ 	}
 
 	const available: CommandType[] = [];
 	if (claude) available.push('claude');
 	if (codex) available.push('codex');
+	if (cursor) available.push('cursor');
 
 	return {
 		claude,
 		codex,
+		cursor,
 		available,
 	};
 }
@@ -53,12 +66,10 @@ export function getDefaultCommandType(
 		return null;
 	}
 
-	// If both are available, prefer Claude
-	if (availability.claude) {
-		return 'claude';
-	}
-
-	// Otherwise return the only available one
+	// Preference order: Cursor > Codex > Claude
+	if (availability.cursor) return 'cursor';
+	if (availability.codex) return 'codex';
+	if (availability.claude) return 'claude';
 	return availability.available[0] || null;
 }
 

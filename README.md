@@ -7,7 +7,7 @@ https://github.com/user-attachments/assets/a6d80e73-dc06-4ef8-849d-e3857f6c7024
 ## Features
 
 - Run multiple AI coding sessions in parallel across different Git worktrees
-- **Command Selection**: Choose between Claude Code and Codex for each session
+- **Command Selection**: Choose between Claude Code, Codex, and Cursor for each session
 - Switch between sessions seamlessly
 - Visual status indicators for session states (busy, waiting, idle)
 - Create, merge, and delete worktrees from within the app
@@ -87,12 +87,15 @@ When creating a new session, CCManager now allows you to choose between differen
 
 - **🤖 Claude Code**: Advanced AI coding assistant with comprehensive understanding
 - **⚡ Codex**: Fast AI code completion and generation
+- **🖱 Cursor**: Open the selected worktree in the Cursor editor (macOS fallback supported)
 
 The command selection interface appears when you select a worktree that doesn't have an active session. Once a session is created with a specific command, that choice is remembered for the session's lifetime.
 
 In the main menu, active sessions display indicators to show which command they're using:
 - **🤖**: Claude Code session
 - **⚡**: Codex session
+  
+Note: Selecting **Cursor** opens the worktree in the Cursor editor instead of starting an in-app terminal session. If the `cursor` CLI is not available, CCManager will try `open -a Cursor` on macOS as a fallback.
 
 ## Keyboard Shortcuts
 
@@ -155,13 +158,27 @@ CCManager automatically creates worktrees under your project directory in a dedi
 - Branch `feature/X` becomes `A/worktrees/A-feature-X`
 - Branch `bugfix/login-issue` (project `myproject`) becomes `myproject/worktrees/myproject-bugfix-login-issue`
 
+### Default placement and configuration
+
+By default, automatic placement is enabled and uses the following pattern:
+
+```
+worktrees/{project}-{branch}
+```
+
+This generates paths like `myproject/worktrees/myproject-feature-x` by replacing:
+- `{project}`: the repository name
+- `{branch}`: the sanitized branch name (slashes replaced with `-`, special characters removed, lowercased)
+
+You can customize or disable this behavior through the Configuration menu.
+
 ### Configuring Worktree Placement
 
 You can customize the worktree directory pattern through the Configuration menu:
 
 1. Select "Configuration" → "Configure Worktree Settings"
 2. Enable "Auto Directory" to use automatic placement
-3. Customize the pattern using placeholders:
+3. Customize the pattern using placeholders (default shown below):
    - `{project}` - Your project name (auto-detected from Git repository)
    - `{branch}` - The branch name (sanitized for filesystem)
 

@@ -26,10 +26,11 @@ const CommandSelection: React.FC<CommandSelectionProps> = ({
 	// Build options based on available commands
 	const options: CommandOption[] = [];
 
-	if (commandAvailability.claude) {
+	// Order: Cursor -> Codex -> Claude
+	if (commandAvailability.cursor) {
 		options.push({
-			label: '[C] Claude Code - Advanced AI coding assistant',
-			value: 'claude',
+			label: '[U] Cursor - Open worktree in Cursor editor',
+			value: 'cursor',
 		});
 	}
 
@@ -37,6 +38,13 @@ const CommandSelection: React.FC<CommandSelectionProps> = ({
 		options.push({
 			label: '[X] Codex - Fast AI code completion',
 			value: 'codex',
+		});
+	}
+
+	if (commandAvailability.claude) {
+		options.push({
+			label: '[C] Claude Code - Advanced AI coding assistant',
+			value: 'claude',
 		});
 	}
 

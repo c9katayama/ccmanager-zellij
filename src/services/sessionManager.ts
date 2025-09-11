@@ -329,7 +329,7 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					);
 					const isActive = await ZellijService.isPaneActive(
 						paneName,
-						session.commandType,
+						(session.commandType === 'cursor' ? 'claude' : session.commandType) as 'claude' | 'codex',
 					);
 
 					// More nuanced state detection
@@ -341,7 +341,7 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					} else {
 						// Check if process exists but is idle
 						const processExists = await ZellijService.isProcessRunning(
-							session.commandType,
+							(session.commandType === 'cursor' ? 'claude' : session.commandType) as 'claude' | 'codex',
 						);
 						newState = processExists ? 'idle' : 'idle'; // Process ended
 					}
