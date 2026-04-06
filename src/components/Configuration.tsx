@@ -1,15 +1,17 @@
 import React, {useState} from 'react';
-import {Box, Text} from 'ink';
+import {Box, Text, useInput} from 'ink';
 import SelectInput from 'ink-select-input';
 import ConfigureShortcuts from './ConfigureShortcuts.js';
 import ConfigureHooks from './ConfigureHooks.js';
 import ConfigureWorktree from './ConfigureWorktree.js';
+import ConfigureCommand from './ConfigureCommand.js';
+import {shortcutManager} from '../services/shortcutManager.js';
 
 interface ConfigurationProps {
 	onComplete: () => void;
 }
 
-type ConfigView = 'menu' | 'shortcuts' | 'hooks' | 'worktree';
+type ConfigView = 'menu' | 'shortcuts' | 'hooks' | 'worktree' | 'command';
 
 interface MenuItem {
 	label: string;
@@ -21,19 +23,23 @@ const Configuration: React.FC<ConfigurationProps> = ({onComplete}) => {
 
 	const menuItems: MenuItem[] = [
 		{
-			label: '⌨  Configure Shortcuts',
+			label: 'S ⌨  Configure Shortcuts',
 			value: 'shortcuts',
 		},
 		{
-			label: '🔧  Configure Status Hooks',
+			label: 'H 🔧  Configure Status Hooks',
 			value: 'hooks',
 		},
 		{
-			label: '📁  Configure Worktree Settings',
+			label: 'W 📁  Configure Worktree Settings',
 			value: 'worktree',
 		},
 		{
-			label: '← Back to Main Menu',
+			label: 'C 🚀  Configure Command',
+			value: 'command',
+		},
+		{
+			label: 'B ← Back to Main Menu',
 			value: 'back',
 		},
 	];
@@ -47,12 +53,44 @@ const Configuration: React.FC<ConfigurationProps> = ({onComplete}) => {
 			setView('hooks');
 		} else if (item.value === 'worktree') {
 			setView('worktree');
+		} else if (item.value === 'command') {
+			setView('command');
 		}
 	};
 
 	const handleSubMenuComplete = () => {
 		setView('menu');
 	};
+
+	// Handle hotkeys (only when in menu view)
+	useInput((input, key) => {
+		if (view !== 'menu') return; // Only handle hotkeys in menu view
+
+		const keyPressed = input.toLowerCase();
+
+		switch (keyPressed) {
+			case 's':
+				setView('shortcuts');
+				break;
+			case 'h':
+				setView('hooks');
+				break;
+			case 'w':
+				setView('worktree');
+				break;
+			case 'c':
+				setView('command');
+				break;
+			case 'b':
+				onComplete();
+				break;
+		}
+
+		// Handle escape key
+		if (shortcutManager.matchesShortcut('cancel', input, key)) {
+			onComplete();
+		}
+	});
 
 	if (view === 'shortcuts') {
 		return <ConfigureShortcuts onComplete={handleSubMenuComplete} />;
@@ -64,6 +102,10 @@ const Configuration: React.FC<ConfigurationProps> = ({onComplete}) => {
 
 	if (view === 'worktree') {
 		return <ConfigureWorktree onComplete={handleSubMenuComplete} />;
+	}
+
+	if (view === 'command') {
+		return <ConfigureCommand onComplete={handleSubMenuComplete} />;
 	}
 
 	return (
@@ -85,6 +127,7 @@ const Configuration: React.FC<ConfigurationProps> = ({onComplete}) => {
 				itemComponent={({isSelected, label}) => (
 					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
 				)}
+				limit={10}
 			/>
 		</Box>
 	);

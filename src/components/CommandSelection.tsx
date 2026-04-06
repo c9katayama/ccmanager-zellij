@@ -34,9 +34,16 @@ const CommandSelection: React.FC<CommandSelectionProps> = ({
 		});
 	}
 
+	if (commandAvailability.codexApp) {
+		options.push({
+			label: '[A] Codex App - Open worktree in Codex app',
+			value: 'codex-app',
+		});
+	}
+
 	if (commandAvailability.codex) {
 		options.push({
-			label: '[X] Codex - Fast AI code completion',
+			label: '[X] Codex CLI - Fast AI code completion',
 			value: 'codex',
 		});
 	}

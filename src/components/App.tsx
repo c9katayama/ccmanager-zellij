@@ -7,6 +7,7 @@ import DeleteWorktree from './DeleteWorktree.js';
 import MergeWorktree from './MergeWorktree.js';
 import Configuration from './Configuration.js';
 import CommandSelection from './CommandSelection.js';
+import PresetSelector from './PresetSelector.js';
 import {SessionManager} from '../services/sessionManager.js';
 import {WorktreeService} from '../services/worktreeService.js';
 import {ZellijService} from '../services/zellijService.js';
@@ -18,8 +19,15 @@ import {
 	shouldShowCommandSelection,
 	CommandAvailability,
 } from '../utils/commandChecker.js';
+import {
+	getExternalAppLabel,
+	isExternalOpenCommand,
+	openWorktreeInExternalApp,
+} from '../utils/externalApps.js';
+import {configurationManager} from '../services/configurationManager.js';
 
-const mapCommand = (c: CommandType): 'claude' | 'codex' => (c === 'cursor' ? 'claude' : c);
+const mapCommand = (c: CommandType): 'claude' | 'codex' =>
+	c === 'cursor' || c === 'codex-app' ? 'claude' : c;
 
 // Global flag to prevent title duplication
 let titleRendered = false;
@@ -35,7 +43,8 @@ type View =
 	| 'merge-worktree'
 	| 'merging-worktree'
 	| 'configuration'
-	| 'no-commands-available';
+	| 'no-commands-available'
+	| 'preset-selector';
 
 const App: React.FC = React.memo(function App() {
 	const {exit} = useApp();
@@ -224,6 +233,12 @@ const App: React.FC = React.memo(function App() {
 			}
 		}
 
+		if (!session && configurationManager.getSelectPresetOnStart()) {
+			setSelectedWorktree(worktree);
+			setView('preset-selector');
+			return;
+		}
+
 		if (!session) {
 			// No existing session, check command availability
 			if (!commandAvailability) return; // Wait for availability check
@@ -239,16 +254,24 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create Zellij tab directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
-						const branchName = worktree.branch.replace('refs/heads/', '');
+						if (isExternalOpenCommand(defaultCommand)) {
+							if (openExternalWorktree(defaultCommand, worktree.path, 'menu')) {
+								return;
+							}
+
+							return;
+						}
+
+						const branchName = (worktree.branch || '').replace('refs/heads/', '');
 						const zellijResult = await ZellijService.createWorktreeTab(
 							worktree.path,
 							branchName,
-							(defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex',
+							mapCommand(defaultCommand),
 						);
 
 						if (zellijResult.success) {
 							// Create a placeholder session for status tracking
-							const mapped = (defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex';
+							const mapped = mapCommand(defaultCommand);
 							sessionManager.createSession(worktree.path, mapped, true);
 
 							console.log(
@@ -266,7 +289,7 @@ const App: React.FC = React.memo(function App() {
 							);
 
 							// Fallback to regular session
-							const mapped = (defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex';
+							const mapped = mapCommand(defaultCommand);
 							const session = sessionManager.createSession(
 								worktree.path,
 								mapped,
@@ -286,7 +309,15 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create session directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
-						const mapped = (defaultCommand === 'cursor' ? 'claude' : defaultCommand) as 'claude' | 'codex';
+						if (isExternalOpenCommand(defaultCommand)) {
+							if (openExternalWorktree(defaultCommand, worktree.path, 'menu')) {
+								return;
+							}
+
+							return;
+						}
+
+						const mapped = mapCommand(defaultCommand);
 						let session = sessionManager.createSession(
 							worktree.path,
 							mapped,
@@ -326,6 +357,31 @@ const App: React.FC = React.memo(function App() {
 		}
 	};
 
+	const handlePresetSelected = async (presetId: string) => {
+		if (!selectedWorktree) return;
+
+		try {
+			// Create session with selected preset
+			const session = await sessionManager.createSessionWithPreset(
+				selectedWorktree.path,
+				presetId,
+			);
+			setActiveSession(session);
+			setView('session');
+			setSelectedWorktree(null);
+		} catch (error) {
+			setError(`Failed to create session: ${error}`);
+			setView('menu');
+			setSelectedWorktree(null);
+		}
+	};
+
+	const handlePresetSelectorCancel = () => {
+		setSelectedWorktree(null);
+		setView('menu');
+		setMenuKey(prev => prev + 1);
+	};
+
 	const handleReturnToMenu = () => {
 		setActiveSession(null);
 		setSelectedWorktree(null);
@@ -353,12 +409,35 @@ const App: React.FC = React.memo(function App() {
 		}, 50); // Small delay to ensure proper cleanup
 	};
 
-	const handleCreateWorktree = async (path: string, branch: string) => {
+	const openExternalWorktree = (
+		commandType: Extract<CommandType, 'cursor' | 'codex-app'>,
+		worktreePath: string,
+		failureView: View,
+	): boolean => {
+		const label = getExternalAppLabel(commandType);
+
+		try {
+			openWorktreeInExternalApp(commandType, worktreePath);
+			console.log(`Opened in ${label}:`, worktreePath);
+			return true;
+		} catch (error) {
+			console.error(`Failed to open in ${label}:`, error);
+			setError(`Failed to open in ${label}`);
+			setView(failureView);
+			return false;
+		}
+	};
+
+	const handleCreateWorktree = async (
+		path: string,
+		branch: string,
+		baseBranch: string,
+	) => {
 		setView('creating-worktree');
 		setError(null);
 
 		// Create the worktree
-		const result = worktreeService.createWorktree(path, branch);
+		const result = worktreeService.createWorktree(path, branch, baseBranch);
 
 		if (result.success) {
 			// Success - determine how to handle the new worktree
@@ -382,25 +461,12 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create Zellij tab directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
-						if (defaultCommand === 'cursor') {
-							try {
-								const {execSync} = await import('node:child_process');
-								try {
-									execSync(`cursor "${newWorktree.path}"`, {stdio: 'ignore'});
-								} catch {
-									execSync(`open -a Cursor "${newWorktree.path}"`, {
-										stdio: 'ignore',
-									});
-								}
-								console.log('Opened in Cursor:', newWorktree.path);
+						if (isExternalOpenCommand(defaultCommand)) {
+							if (openExternalWorktree(defaultCommand, newWorktree.path, 'new-worktree')) {
 								handleReturnToMenu();
-								return;
-							} catch (e) {
-								console.error('Failed to open in Cursor:', e);
-								setError('Failed to open in Cursor');
-								setView('new-worktree');
-								return;
 							}
+
+							return;
 						}
 						const zellijResult = await ZellijService.createWorktreeTab(
 							newWorktree.path,
@@ -443,25 +509,12 @@ const App: React.FC = React.memo(function App() {
 					// Only one command available, create session directly
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
-						if (defaultCommand === 'cursor') {
-							try {
-								const {execSync} = await import('node:child_process');
-								try {
-									execSync(`cursor "${newWorktree.path}"`, {stdio: 'ignore'});
-								} catch {
-									execSync(`open -a Cursor "${newWorktree.path}"`, {
-										stdio: 'ignore',
-									});
-								}
-								console.log('Opened in Cursor:', newWorktree.path);
+						if (isExternalOpenCommand(defaultCommand)) {
+							if (openExternalWorktree(defaultCommand, newWorktree.path, 'new-worktree')) {
 								handleReturnToMenu();
-								return;
-							} catch (e) {
-								console.error('Failed to open in Cursor:', e);
-								setError('Failed to open in Cursor');
-								setView('new-worktree');
-								return;
 							}
+
+							return;
 						}
 						const session = sessionManager.createSession(
 							newWorktree.path,
@@ -483,7 +536,10 @@ const App: React.FC = React.memo(function App() {
 		handleReturnToMenu();
 	};
 
-	const handleDeleteWorktrees = async (worktreePaths: string[]) => {
+	const handleDeleteWorktrees = async (
+		worktreePaths: string[],
+		deleteBranch: boolean,
+	) => {
 		setView('deleting-worktree');
 		setError(null);
 
@@ -502,7 +558,7 @@ const App: React.FC = React.memo(function App() {
 		// Delete the worktrees
 		let hasError = false;
 		for (const path of worktreePaths) {
-			const result = worktreeService.deleteWorktree(path);
+			const result = worktreeService.deleteWorktree(path, {deleteBranch});
 			if (!result.success) {
 				hasError = true;
 				setError(result.error || 'Failed to delete worktree');
@@ -569,27 +625,14 @@ const App: React.FC = React.memo(function App() {
 		// Check if we should use Zellij
 		if (isZellijAvailable && isInsideZellij) {
 			// Use Zellij to create a new tab/pane
-			const branchName = selectedWorktree.branch.replace('refs/heads/', '');
-			if (commandType === 'cursor') {
-				// Open folder in Cursor editor and return to menu
-				try {
-					const {execSync} = await import('node:child_process');
-					try {
-						execSync(`cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
-					} catch {
-						// Fallback to macOS open
-						execSync(`open -a Cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
-					}
-					console.log('Opened in Cursor:', selectedWorktree.path);
+			const branchName = (selectedWorktree.branch || '').replace('refs/heads/', '');
+			if (isExternalOpenCommand(commandType)) {
+				if (openExternalWorktree(commandType, selectedWorktree.path, 'command-selection')) {
 					setSelectedWorktree(null);
 					handleReturnToMenu();
-					return;
-				} catch (e) {
-					console.error('Failed to open in Cursor:', e);
-					setError('Failed to open in Cursor');
-					setView('command-selection');
-					return;
 				}
+
+				return;
 			}
 
 			const zellijResult = await ZellijService.createWorktreeTab(
@@ -628,24 +671,13 @@ const App: React.FC = React.memo(function App() {
 			}
 		} else {
 			// Fallback to traditional session management
-			if (commandType === 'cursor') {
-				try {
-					const {execSync} = await import('node:child_process');
-					try {
-						execSync(`cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
-					} catch {
-						execSync(`open -a Cursor "${selectedWorktree.path}"`, {stdio: 'ignore'});
-					}
-					console.log('Opened in Cursor:', selectedWorktree.path);
+			if (isExternalOpenCommand(commandType)) {
+				if (openExternalWorktree(commandType, selectedWorktree.path, 'command-selection')) {
 					setSelectedWorktree(null);
 					handleReturnToMenu();
-					return;
-				} catch (e) {
-					console.error('Failed to open in Cursor:', e);
-					setError('Failed to open in Cursor');
-					setView('command-selection');
-					return;
 				}
+
+				return;
 			}
 
 			const mapped = mapCommand(commandType);
@@ -785,7 +817,7 @@ const App: React.FC = React.memo(function App() {
 	if (view === 'command-selection' && selectedWorktree && commandAvailability) {
 		return (
 			<CommandSelection
-				worktreeBranch={selectedWorktree.branch.replace('refs/heads/', '')}
+				worktreeBranch={(selectedWorktree.branch || '').replace('refs/heads/', '')}
 				commandAvailability={commandAvailability}
 				onComplete={handleCommandSelection}
 				onCancel={handleCancelCommandSelection}
@@ -833,11 +865,17 @@ const App: React.FC = React.memo(function App() {
 						<Text>
 							• <Text bold>codex</Text> - Fast AI code completion
 						</Text>
+						<Text>
+							• <Text bold>codex-app</Text> - Open the selected worktree in the Codex app
+						</Text>
+						<Text>
+							• <Text bold>cursor</Text> - Open the selected worktree in Cursor
+						</Text>
 					</Box>
 
 					<Box marginBottom={1}>
 						<Text>
-							Please install one or both commands and restart CCManager.
+							Please install one supported CLI or app and restart CCManager.
 						</Text>
 					</Box>
 
@@ -849,6 +887,15 @@ const App: React.FC = React.memo(function App() {
 		};
 
 		return <NoCommandsView />;
+}
+
+	if (view === 'preset-selector') {
+		return (
+			<PresetSelector
+				onSelect={handlePresetSelected}
+				onCancel={handlePresetSelectorCancel}
+			/>
+		);
 	}
 
 	return null;

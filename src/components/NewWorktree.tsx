@@ -1,26 +1,63 @@
-import React, {useState, useEffect, useMemo} from 'react';
+import React, {useState, useMemo} from 'react';
 import {Box, Text, useInput} from 'ink';
 import TextInput from 'ink-text-input';
+import SelectInput from 'ink-select-input';
 import {shortcutManager} from '../services/shortcutManager.js';
 import {configurationManager} from '../services/configurationManager.js';
 import {generateWorktreeDirectory} from '../utils/worktreeUtils.js';
+import {WorktreeService} from '../services/worktreeService.js';
 
 interface NewWorktreeProps {
-	onComplete: (path: string, branch: string) => void;
+	onComplete: (path: string, branch: string, baseBranch: string) => void;
 	onCancel: () => void;
 	rootPath?: string;
 }
 
-type Step = 'path' | 'branch';
+type Step = 'path' | 'branch' | 'base-branch';
 
-const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCancel, rootPath}) => {
+interface BranchItem {
+	label: string;
+	value: string;
+}
+
+const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({
+	onComplete,
+	onCancel,
+	rootPath,
+}) => {
 	const worktreeConfig = useMemo(() => configurationManager.getWorktreeConfig(), []);
 	const isAutoDirectory = worktreeConfig.autoDirectory;
-
-	// Adjust initial step based on auto directory mode
 	const [step, setStep] = useState<Step>(isAutoDirectory ? 'branch' : 'path');
 	const [path, setPath] = useState('');
 	const [branch, setBranch] = useState('');
+
+	const {branches, defaultBranch} = useMemo(() => {
+		const service = new WorktreeService();
+		return {
+			branches: service.getAllBranches(),
+			defaultBranch: service.getDefaultBranch(),
+		};
+	}, []);
+
+	const branchItems: BranchItem[] = useMemo(
+		() => [
+			{label: `${defaultBranch} (default)`, value: defaultBranch},
+			...branches
+				.filter(candidate => candidate !== defaultBranch)
+				.map(candidate => ({label: candidate, value: candidate})),
+		],
+		[branches, defaultBranch],
+	);
+
+	const generatedPath = useMemo(() => {
+		return isAutoDirectory && branch
+			? generateWorktreeDirectory(
+					branch,
+					worktreeConfig.autoDirectoryPattern,
+					rootPath,
+				)
+			: '';
+	}, [branch, isAutoDirectory, rootPath, worktreeConfig.autoDirectoryPattern]);
 
 	useInput((input, key) => {
 		if (shortcutManager.matchesShortcut('cancel', input, key)) {
@@ -29,40 +66,34 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCance
 	});
 
 	const handlePathSubmit = (value: string) => {
-		if (value.trim()) {
-			setPath(value.trim());
-			setStep('branch');
+		if (!value.trim()) {
+			return;
 		}
+
+		setPath(value.trim());
+		setStep('branch');
 	};
 
 	const handleBranchSubmit = (value: string) => {
-		if (value.trim()) {
-			setBranch(value.trim());
-			if (isAutoDirectory) {
-				// Generate path from branch name
-				const autoPath = generateWorktreeDirectory(
-					value.trim(),
-					worktreeConfig.autoDirectoryPattern,
-					rootPath,
-				);
-				onComplete(autoPath, value.trim());
-			} else {
-				onComplete(path, value.trim());
-			}
+		if (!value.trim()) {
+			return;
 		}
+
+		setBranch(value.trim());
+		setStep('base-branch');
 	};
 
-	// Generate path preview for auto directory mode
-	const generatedPath = useMemo(() => {
-		if (isAutoDirectory && branch) {
-			return generateWorktreeDirectory(
-				branch,
-				worktreeConfig.autoDirectoryPattern,
-				rootPath,
-			);
-		}
-		return '';
-	}, [branch, isAutoDirectory, worktreeConfig.autoDirectoryPattern, rootPath]);
+	const handleBaseBranchSelect = (item: BranchItem) => {
+		const finalPath = isAutoDirectory
+			? generateWorktreeDirectory(
+					branch,
+					worktreeConfig.autoDirectoryPattern,
+					rootPath,
+				)
+			: path;
+
+		onComplete(finalPath, branch, item.value);
+	};
 
 	return (
 		<Box flexDirection="column">
@@ -78,7 +109,7 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCance
 						<Text>Enter worktree path (relative to repository root):</Text>
 					</Box>
 					<Box>
-						<Text color="cyan">{'> '}</Text>
+						<Text color="cyan">{'>'} </Text>
 						<TextInput
 							value={path}
 							onChange={setPath}
@@ -87,16 +118,17 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCance
 						/>
 					</Box>
 				</Box>
-			) : step === 'branch' && !isAutoDirectory ? (
+			) : null}
+
+			{step === 'branch' && !isAutoDirectory ? (
 				<Box flexDirection="column">
 					<Box marginBottom={1}>
 						<Text>
-							Enter branch name for worktree at <Text color="cyan">{path}</Text>
-							:
+							Enter branch name for worktree at <Text color="cyan">{path}</Text>:
 						</Text>
 					</Box>
 					<Box>
-						<Text color="cyan">{'> '}</Text>
+						<Text color="cyan">{'>'} </Text>
 						<TextInput
 							value={branch}
 							onChange={setBranch}
@@ -105,13 +137,15 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCance
 						/>
 					</Box>
 				</Box>
-			) : (
+			) : null}
+
+			{step === 'branch' && isAutoDirectory ? (
 				<Box flexDirection="column">
 					<Box marginBottom={1}>
 						<Text>Enter branch name (directory will be auto-generated):</Text>
 					</Box>
 					<Box>
-						<Text color="cyan">{'> '}</Text>
+						<Text color="cyan">{'>'} </Text>
 						<TextInput
 							value={branch}
 							onChange={setBranch}
@@ -119,16 +153,32 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(({onComplete, onCance
 							placeholder="e.g., feature/new-feature"
 						/>
 					</Box>
-					{generatedPath && (
+					{generatedPath ? (
 						<Box marginTop={1}>
 							<Text dimColor>
 								Worktree will be created at:{' '}
 								<Text color="green">{generatedPath}</Text>
 							</Text>
 						</Box>
-					)}
+					) : null}
 				</Box>
-			)}
+			) : null}
+
+			{step === 'base-branch' ? (
+				<Box flexDirection="column">
+					<Box marginBottom={1}>
+						<Text>
+							Select base branch for <Text color="cyan">{branch}</Text>:
+						</Text>
+					</Box>
+					<SelectInput
+						items={branchItems}
+						onSelect={handleBaseBranchSelect}
+						initialIndex={0}
+						limit={10}
+					/>
+				</Box>
+			) : null}
 
 			<Box marginTop={1}>
 				<Text dimColor>

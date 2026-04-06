@@ -1,224 +1,154 @@
-# CCManager - Cusor/Codex/Claude Code Session Manager with Zellij
+# CCManager - AI Code Assistant Session Manager
 
-CCManager is a TUI application for managing multiple AI coder sessions across Git worktrees.
-
-https://github.com/user-attachments/assets/a6d80e73-dc06-4ef8-849d-e3857f6c7024
+CCManager is a TUI application for managing multiple AI coding assistant sessions across Git worktrees, with optional Zellij integration.
 
 ## Features
 
 - Run multiple AI coding sessions in parallel across different Git worktrees
-- **Command Selection**: Choose between Claude Code, Codex, and Cursor for each session
+- Choose between `claude`, `codex`, `Codex App`, and `Cursor`
+- Open external apps for worktrees on macOS when appropriate
 - Switch between sessions seamlessly
-- Visual status indicators for session states (busy, waiting, idle)
+- Visual status indicators for busy / waiting / idle states
 - Create, merge, and delete worktrees from within the app
-- **Smart Worktree Placement**: Automatically creates worktrees outside the main project to prevent accidental commits
+- Smart worktree placement outside the main project directory
 - Configurable keyboard shortcuts
+- Command presets with fallback arguments
+- Configurable state detection strategies
 - Status change hooks for automation and notifications
-
-## Why CCManager over Claude Squad?
-
-Both tools solve the same problem - managing multiple AI Coder sessions - but take different approaches.
-
-**If you love tmux-based workflows, stick with Claude Squad!** It's a great tool that leverages tmux's power for session management.
-
-CCManager is for developers who want:
-
-### 🚀 No tmux dependency
-CCManager is completely self-contained. No need to install or configure tmux - it works out of the box. Perfect if you don't use tmux or want to keep your tmux setup separate from Claude Code management.
-
-### 👁️ Real-time session monitoring
-CCManager shows the actual state of each Claude Code session directly in the menu:
-- **Waiting**: Claude is asking for user input
-- **Busy**: Claude is processing
-- **Idle**: Ready for new tasks
-
-Claude Squad doesn't show session states in its menu, making it hard to know which sessions need attention. While Claude Squad offers an AutoYes feature, this bypasses Claude Code's built-in security confirmations - not recommended for safe operation.
-
-### 🎯 Simple and intuitive interface
-Following Claude Code's philosophy, CCManager keeps things minimal and intuitive. The interface is so simple you'll understand it in seconds - no manual needed.
+- Optional Zellij integration for separate tabs per worktree
 
 ## Install
 
 ```bash
-$ npm install
-$ npm run build
-$ npm start
+npm install
+npm run build
+npm start
 ```
 
 ## Usage
 
 ```bash
-$ npx ccmanager
+npx ccmanager
+```
+
+Run without auto-launching Zellij:
+
+```bash
+npx ccmanager --no-zellij
 ```
 
 ## Environment Variables
 
-### CCMANAGER_CLAUDE_ARGS
-
-You can pass additional arguments to Claude Code sessions by setting the `CCMANAGER_CLAUDE_ARGS` environment variable:
+### `CCMANAGER_CLAUDE_ARGS`
 
 ```bash
-# Start Claude Code with specific arguments for all sessions
 export CCMANAGER_CLAUDE_ARGS="--resume"
 npx ccmanager
-
-# Or set it inline
-CCMANAGER_CLAUDE_ARGS="--resume" npx ccmanager
 ```
 
-### CCMANAGER_CODEX_ARGS
-
-Similarly, you can pass additional arguments to Codex sessions:
+### `CCMANAGER_CODEX_ARGS`
 
 ```bash
-# Start Codex with specific arguments for all sessions
 export CCMANAGER_CODEX_ARGS="--temperature 0.2"
 npx ccmanager
-
-# Or set it inline
-CCMANAGER_CODEX_ARGS="--temperature 0.2" npx ccmanager
 ```
 
-The arguments are applied to all sessions of the respective type started by CCManager.
+These arguments are applied to all sessions of the respective command type started by CCManager.
 
 ## Command Selection
 
-When creating a new session, CCManager now allows you to choose between different AI coding assistants:
+When creating a new session, CCManager can choose between several assistants and app targets:
 
-- **🤖 Claude Code**: Advanced AI coding assistant with comprehensive understanding
-- **⚡ Codex**: Fast AI code completion and generation
-- **🖱 Cursor**: Open the selected worktree in the Cursor editor (macOS fallback supported)
+- **Claude Code**: in-app terminal session using `claude`
+- **Codex CLI**: in-app terminal session using `codex`
+- **Codex App**: opens the selected worktree in the Codex desktop app on macOS
+- **Cursor**: opens the selected worktree in the Cursor editor
 
-The command selection interface appears when you select a worktree that doesn't have an active session. Once a session is created with a specific command, that choice is remembered for the session's lifetime.
+Notes:
 
-In the main menu, active sessions display indicators to show which command they're using:
-- **🤖**: Claude Code session
-- **⚡**: Codex session
-  
-Note: Selecting **Cursor** opens the worktree in the Cursor editor instead of starting an in-app terminal session. If the `cursor` CLI is not available, CCManager will try `open -a Cursor` on macOS as a fallback.
+- **Cursor** falls back to `open -a Cursor` on macOS when the `cursor` CLI is unavailable.
+- **Codex App** launches via the macOS app bundle `com.openai.codex`.
 
 ## Keyboard Shortcuts
 
 ### Default Shortcuts
 
-- **Ctrl+E**: Return to menu from active session
-- **Escape**: Cancel/Go back in dialogs
+- `Ctrl+E`: Return to menu from active session
+- `Escape`: Cancel / go back
 
-### Customizing Shortcuts
-
-You can customize keyboard shortcuts in two ways:
-
-1. **Through the UI**: Select "Configuration" → "Configure Shortcuts" from the main menu
-2. **Configuration file**: Edit `~/.config/ccmanager/config.json` (or legacy `~/.config/ccmanager/shortcuts.json`)
-
-Example configuration:
-```json
-// config.json (new format)
-{
-  "shortcuts": {
-    "returnToMenu": {
-      "ctrl": true,
-      "key": "r"
-    },
-    "cancel": {
-      "key": "escape"
-    }
-  }
-}
-
-// shortcuts.json (legacy format, still supported)
-{
-  "returnToMenu": {
-    "ctrl": true,
-    "key": "r"
-  },
-  "cancel": {
-    "key": "escape"
-  }
-}
-```
-
-Note: Shortcuts from `shortcuts.json` will be automatically migrated to `config.json` on first use.
-
-### Restrictions
-
-- Shortcuts must use a modifier key (Ctrl) except for special keys like Escape
-- The following key combinations are reserved and cannot be used:
-  - Ctrl+C
-  - Ctrl+D
-  - Ctrl+[ (equivalent to Escape)
+Shortcuts can be customized from the Configuration menu or via `~/.config/ccmanager/config.json`.
 
 ## Worktree Management
 
 ### Smart Worktree Placement
 
-CCManager automatically creates worktrees in a sibling folder to your project. For example:
+By default, CCManager creates worktrees in a sibling directory like:
 
-- If your project is named `A`, worktrees are created in `../A-worktrees/`
-- Branch `feature/X` becomes `../A-worktrees/A-feature-X`
-- Branch `bugfix/login-issue` (project `myproject`) becomes `../myproject-worktrees/myproject-bugfix-login-issue`
+- `../{project}-worktrees/{project}-{branch}`
 
-### Default placement and configuration
+Examples:
 
-By default, automatic placement is enabled and uses the following pattern:
+- project `A` + branch `feature/x` → `../A-worktrees/A-feature-x`
+- project `myproject` + branch `bugfix/login-issue` → `../myproject-worktrees/myproject-bugfix-login-issue`
 
-```
-worktrees/{project}-{branch}
-```
+You can customize the pattern from the Configuration menu.
 
-This generates paths like `myproject/worktrees/myproject-feature-x` by replacing:
-- `{project}`: the repository name
-- `{branch}`: the sanitized branch name (slashes replaced with `-`, special characters removed, lowercased)
+## Supported AI Assistants
 
-You can customize or disable this behavior through the Configuration menu.
+CCManager supports configurable state detection strategies for different tools.
 
-### Configuring Worktree Placement
+### Claude Code
 
-You can customize the worktree directory pattern through the Configuration menu:
+- Command: `claude`
+- Default state detection strategy for Claude-style prompts
 
-1. Select "Configuration" → "Configure Worktree Settings"
-2. Enable "Auto Directory" to use automatic placement
-3. Customize the pattern using placeholders (default shown below):
-   - `{project}` - Your project name (auto-detected from Git repository)
-   - `{branch}` - The branch name (sanitized for filesystem)
+### Codex CLI
 
-Example patterns:
-- `../{project}-worktrees/{project}-{branch}` (default)
-- `../worktrees/{project}/{branch}`
-- `/tmp/{project}-wt/{branch}`
+- Command: `codex`
+- Codex-specific state detection strategy
+
+### Gemini CLI
+
+- Can be configured through command presets
+- Gemini-specific state detection strategy is available
+
+See `docs/gemini-support.md` and `docs/command-config.md` for details.
+
+## Command Configuration
+
+CCManager supports configurable command presets with:
+
+- Main command
+- Primary arguments
+- Fallback arguments
+- Detection strategy
+- Optional preset selection on session start
+
+See `docs/command-config.md` for examples.
 
 ## Status Change Hooks
 
-CCManager can execute custom commands when Claude Code session status changes. This enables powerful automation workflows like desktop notifications, logging, or integration with other tools.
+CCManager can execute custom commands when a session changes state. This is useful for notifications, logging, and automation.
 
-### Overview
+See `docs/status-hooks.md` for setup details.
 
-Status hooks allow you to:
-- Get notified when Claude needs your input
-- Track time spent in different states
-- Trigger automations based on session activity
-- Integrate with notification systems like [noti](https://github.com/variadico/noti)
+## Git Worktree Configuration
 
-For detailed setup instructions, see [docs/state-hooks.md](docs/state-hooks.md).
+CCManager can display enhanced git status information for each worktree when Git worktree config is enabled:
+
+```bash
+git config extensions.worktreeConfig true
+```
+
+See `docs/git-worktree-config.md` for details.
 
 ## Development
 
 ```bash
-# Install dependencies
 npm install
-
-# Run in development mode
 npm run dev
-
-# Build
 npm run build
-
-# Run tests
 npm test
-
-# Run linter
 npm run lint
-
-# Run type checker
 npm run typecheck
 ```

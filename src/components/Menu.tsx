@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useMemo} from 'react';
-import {Box, Text} from 'ink';
+import {Box, Text, useInput} from 'ink';
 import SelectInput from 'ink-select-input';
 import {Worktree, Session} from '../types/index.js';
 import {WorktreeService} from '../services/worktreeService.js';
@@ -9,13 +9,18 @@ import {
 	STATUS_ICONS,
 	STATUS_LABELS,
 	MENU_ICONS,
-	getStatusDisplay,
 } from '../constants/statusIcons.js';
+import {useGitStatus} from '../hooks/useGitStatus.js';
+import {
+	prepareWorktreeItems,
+	calculateColumnPositions,
+	assembleWorktreeLabel,
+} from '../utils/worktreeUtils.js';
 
 interface MenuProps {
 	sessionManager: SessionManager;
 	onSelectWorktree: (worktree: Worktree) => void;
-	showTitle?: boolean; // Optional prop to control title display
+	showTitle?: boolean;
 }
 
 interface MenuItem {
@@ -29,183 +34,215 @@ const Menu: React.FC<MenuProps> = React.memo(function Menu({
 	onSelectWorktree,
 	showTitle = true,
 }) {
-	const [worktrees, setWorktrees] = useState<Worktree[]>([]);
+	const [baseWorktrees, setBaseWorktrees] = useState<Worktree[]>([]);
+	const [defaultBranch, setDefaultBranch] = useState<string | null>(null);
 	const [sessions, setSessions] = useState<Session[]>([]);
-	// Remove items state - will use useMemo instead
 	const [isZellijAvailable, setIsZellijAvailable] = useState(false);
 	const [isInsideZellij, setIsInsideZellij] = useState(false);
+	const worktrees = useGitStatus(baseWorktrees, defaultBranch);
 
-	// Initialize Zellij status on mount
 	useEffect(() => {
 		setIsZellijAvailable(ZellijService.isZellijAvailable());
 		setIsInsideZellij(ZellijService.isInsideZellij());
 	}, []);
 
-	// Load worktrees on mount
 	useEffect(() => {
 		const worktreeService = new WorktreeService();
-		const loadedWorktrees = worktreeService.getWorktrees();
-		setWorktrees(loadedWorktrees);
+		setBaseWorktrees(worktreeService.getWorktrees());
+		setDefaultBranch(worktreeService.getDefaultBranch());
 	}, []);
 
-	// Update sessions and listen for changes
 	useEffect(() => {
 		const updateSessions = () => {
-			const allSessions = sessionManager.getAllSessions();
-			setSessions(allSessions);
+			setSessions(sessionManager.getAllSessions());
 		};
 
 		updateSessions();
-
-		// Listen for session changes
-		const handleSessionChange = () => updateSessions();
-		sessionManager.on('sessionCreated', handleSessionChange);
-		sessionManager.on('sessionDestroyed', handleSessionChange);
-		sessionManager.on('sessionStateChanged', handleSessionChange);
+		sessionManager.on('sessionCreated', updateSessions);
+		sessionManager.on('sessionDestroyed', updateSessions);
+		sessionManager.on('sessionStateChanged', updateSessions);
 
 		return () => {
-			sessionManager.off('sessionCreated', handleSessionChange);
-			sessionManager.off('sessionDestroyed', handleSessionChange);
-			sessionManager.off('sessionStateChanged', handleSessionChange);
+			sessionManager.off('sessionCreated', updateSessions);
+			sessionManager.off('sessionDestroyed', updateSessions);
+			sessionManager.off('sessionStateChanged', updateSessions);
 		};
 	}, [sessionManager]);
 
-	// Memoize menu items to prevent unnecessary recalculations
 	const items = useMemo(() => {
-		// Build menu items
-		const menuItems: MenuItem[] = worktrees.map(wt => {
-			const session = sessions.find(s => s.worktreePath === wt.path);
-			let status = '';
-			let commandPrefix = '';
+		const worktreeItems = prepareWorktreeItems(worktrees, sessions);
+		const columnPositions = calculateColumnPositions(worktreeItems);
 
-			if (session) {
-				const statusDisplay = session.isZellijSession
-					? `Zellij-${getStatusDisplay(session.state)}`
-					: getStatusDisplay(session.state);
-				status = ` [${statusDisplay}]`;
-				// Add command type prefix
-				commandPrefix = session.commandType === 'codex' ? '[X] ' : '[C] ';
-				if (session.isZellijSession) {
-					// Use different icons for Claude vs Codex in Zellij
-					const zellijIcon = session.commandType === 'codex' ? '🧠' : '🐦';
-					commandPrefix += `${zellijIcon} `;
-				}
-			}
-
-			const branchName = wt.branch.replace('refs/heads/', '');
-			const isMain = wt.isMainWorktree ? ' (main)' : '';
-
+		const menuItems: MenuItem[] = worktreeItems.map((item, index) => {
+			const numberPrefix = index < 10 ? `${index} ❯ ` : '❯ ';
 			return {
-				label: `${commandPrefix}${branchName}${isMain}${status}`,
-				value: wt.path,
-				worktree: wt,
+				label: `${numberPrefix}${assembleWorktreeLabel(item, columnPositions)}`,
+				value: item.worktree.path,
+				worktree: item.worktree,
 			};
 		});
 
-		// Add menu options
+		menuItems.push({label: '─────────────', value: 'separator'});
 		menuItems.push({
-			label: '─────────────',
-			value: 'separator',
-		});
-		menuItems.push({
-			label: `${MENU_ICONS.NEW_WORKTREE} New Worktree`,
+			label: `N ${MENU_ICONS.NEW_WORKTREE} New Worktree`,
 			value: 'new-worktree',
 		});
 		menuItems.push({
-			label: `${MENU_ICONS.MERGE_WORKTREE} Merge Worktree`,
+			label: `M ${MENU_ICONS.MERGE_WORKTREE} Merge Worktree`,
 			value: 'merge-worktree',
 		});
 		menuItems.push({
-			label: `${MENU_ICONS.DELETE_WORKTREE} Delete Worktree`,
+			label: `D ${MENU_ICONS.DELETE_WORKTREE} Delete Worktree`,
 			value: 'delete-worktree',
 		});
 		menuItems.push({
-			label: `${MENU_ICONS.CONFIGURE_SHORTCUTS} Configuration`,
+			label: `C ${MENU_ICONS.CONFIGURE_SHORTCUTS} Configuration`,
 			value: 'configuration',
 		});
 		menuItems.push({
-			label: `${MENU_ICONS.EXIT} Exit`,
+			label: `Q ${MENU_ICONS.EXIT} Exit`,
 			value: 'exit',
 		});
 
 		return menuItems;
-	}, [worktrees, sessions]);
+	}, [sessions, worktrees]);
+
+	useInput((input, _key) => {
+		const keyPressed = input.toLowerCase();
+
+		if (/^[0-9]$/.test(keyPressed)) {
+			const index = Number.parseInt(keyPressed, 10);
+			if (index < Math.min(10, worktrees.length) && worktrees[index]) {
+				onSelectWorktree(worktrees[index]!);
+			}
+			return;
+		}
+
+		const shortcuts: Record<string, Worktree> = {
+			n: {path: '', branch: '', isMainWorktree: false, hasSession: false},
+			m: {
+				path: 'MERGE_WORKTREE',
+				branch: '',
+				isMainWorktree: false,
+				hasSession: false,
+			},
+			d: {
+				path: 'DELETE_WORKTREE',
+				branch: '',
+				isMainWorktree: false,
+				hasSession: false,
+			},
+			c: {
+				path: 'CONFIGURATION',
+				branch: '',
+				isMainWorktree: false,
+				hasSession: false,
+			},
+			q: {
+				path: 'EXIT_APPLICATION',
+				branch: '',
+				isMainWorktree: false,
+				hasSession: false,
+			},
+			x: {
+				path: 'EXIT_APPLICATION',
+				branch: '',
+				isMainWorktree: false,
+				hasSession: false,
+			},
+		};
+
+		const target = shortcuts[keyPressed];
+		if (target) {
+			onSelectWorktree(target);
+		}
+	});
 
 	const handleSelect = (item: MenuItem) => {
 		if (item.value === 'separator') {
-			// Do nothing for separator
-		} else if (item.value === 'new-worktree') {
-			// Handle in parent component
+			return;
+		}
+
+		if (item.value === 'new-worktree') {
 			onSelectWorktree({
 				path: '',
 				branch: '',
 				isMainWorktree: false,
 				hasSession: false,
 			});
-		} else if (item.value === 'merge-worktree') {
-			// Handle in parent component - use special marker
+			return;
+		}
+
+		if (item.value === 'merge-worktree') {
 			onSelectWorktree({
 				path: 'MERGE_WORKTREE',
 				branch: '',
 				isMainWorktree: false,
 				hasSession: false,
 			});
-		} else if (item.value === 'delete-worktree') {
-			// Handle in parent component - use special marker
+			return;
+		}
+
+		if (item.value === 'delete-worktree') {
 			onSelectWorktree({
 				path: 'DELETE_WORKTREE',
 				branch: '',
 				isMainWorktree: false,
 				hasSession: false,
 			});
-		} else if (item.value === 'configuration') {
-			// Handle in parent component - use special marker
+			return;
+		}
+
+		if (item.value === 'configuration') {
 			onSelectWorktree({
 				path: 'CONFIGURATION',
 				branch: '',
 				isMainWorktree: false,
 				hasSession: false,
 			});
-		} else if (item.value === 'exit') {
-			// Handle in parent component - use special marker
+			return;
+		}
+
+		if (item.value === 'exit') {
 			onSelectWorktree({
 				path: 'EXIT_APPLICATION',
 				branch: '',
 				isMainWorktree: false,
 				hasSession: false,
 			});
-		} else if (item.worktree) {
+			return;
+		}
+
+		if (item.worktree) {
 			onSelectWorktree(item.worktree);
 		}
 	};
 
 	return (
 		<Box flexDirection="column">
-			{showTitle && (
+			{showTitle ? (
 				<Box marginBottom={1}>
 					<Text bold color="green">
-						CCManager - Claude Code/Codex CLI Worktree Manager
+						CCManager - Claude Code/Codex Worktree Manager
 					</Text>
 				</Box>
-			)}
+			) : null}
 
 			<Box marginBottom={1} flexDirection="column">
-				<Text dimColor>
-					Select a worktree to start or resume a Claude Code session:
-				</Text>
-				{isZellijAvailable && isInsideZellij && (
+				<Text dimColor>Select a worktree to start or resume a session:</Text>
+				{isZellijAvailable && isInsideZellij ? (
 					<Text dimColor color="green">
 						🏁 Zellij Mode: New sessions will open in separate tabs
 					</Text>
-				)}
-				{isZellijAvailable && !isInsideZellij && (
+				) : null}
+				{isZellijAvailable && !isInsideZellij ? (
 					<Text dimColor color="yellow">
 						⚠️ Zellij detected but not running inside session
 					</Text>
-				)}
-				{!isZellijAvailable && (
+				) : null}
+				{!isZellijAvailable ? (
 					<Text dimColor>💡 Install Zellij for separate window sessions</Text>
-				)}
+				) : null}
 			</Box>
 
 			<SelectInput
@@ -219,12 +256,12 @@ const Menu: React.FC<MenuProps> = React.memo(function Menu({
 
 			<Box marginTop={1} flexDirection="column">
 				<Text dimColor>
-					Status: {STATUS_ICONS.BUSY} {STATUS_LABELS.BUSY}{' '}
-					{STATUS_ICONS.WAITING} {STATUS_LABELS.WAITING} {STATUS_ICONS.IDLE}{' '}
-					{STATUS_LABELS.IDLE}
+					Status: {STATUS_ICONS.BUSY} {STATUS_LABELS.BUSY} {STATUS_ICONS.WAITING}{' '}
+					{STATUS_LABELS.WAITING} {STATUS_ICONS.IDLE} {STATUS_LABELS.IDLE}
 				</Text>
-				<Text dimColor>Commands: [C] Claude Code, [X] Codex</Text>
-				<Text dimColor>Controls: ↑↓ Navigate Enter Select</Text>
+				<Text dimColor>
+					Controls: ↑↓ Navigate Enter Select | Hotkeys: 0-9 N M D C Q
+				</Text>
 			</Box>
 		</Box>
 	);

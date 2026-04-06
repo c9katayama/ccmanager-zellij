@@ -5,6 +5,7 @@ import meow from 'meow';
 import {spawn} from 'child_process';
 import {ZellijService} from './services/zellijService.js';
 import App from './components/App.js';
+import {worktreeConfigManager} from './services/worktreeConfigManager.js';
 
 const cli = meow(
 	`
@@ -31,17 +32,11 @@ const cli = meow(
 	},
 );
 
-// Check if we're in a TTY environment
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
-	console.error(
-		'Error: ccmanager must be run in an interactive terminal (TTY)',
-	);
+	console.error('Error: ccmanager must be run in an interactive terminal (TTY)');
 	process.exit(1);
 }
 
-/**
- * Ensure Zellij config directory exists and create minimal config
- */
 async function ensureZellijConfig(): Promise<void> {
 	const {promises: fs} = await import('fs');
 	const path = await import('path');
@@ -56,23 +51,16 @@ async function ensureZellijConfig(): Promise<void> {
 		await fs.mkdir(configDir, {recursive: true});
 	}
 
-	// Create minimal config to disable tips if config doesn't exist
 	try {
 		await fs.access(configPath);
 	} catch {
-		const minimalConfig = `
-// Minimal Zellij config for CCManager
-simplified_ui true
-default_shell "bash"
-pane_frames false
-`;
-		await fs.writeFile(configPath, minimalConfig);
+		await fs.writeFile(
+			configPath,
+			`\nsimplified_ui true\ndefault_shell "bash"\npane_frames false\n`,
+		);
 	}
 }
 
-/**
- * Launch CCManager inside Zellij with clear user instructions
- */
 async function launchInZellij(): Promise<void> {
 	console.log('🚀 Starting CCManager in Zellij...');
 	console.log('');
@@ -81,43 +69,26 @@ async function launchInZellij(): Promise<void> {
 	console.log('   2. You will be placed inside the Zellij environment');
 	console.log('   3. CCManager will start automatically inside Zellij');
 	console.log('');
-	console.log(
-		"💡 If CCManager doesn't start automatically, run: ccmanager --no-zellij",
-	);
+	console.log("💡 If CCManager doesn't start automatically, run: ccmanager --no-zellij");
 	console.log('💡 Press Ctrl+P followed by D to detach from Zellij later');
 	console.log('');
 
-	// Ensure Zellij config exists to avoid tips screen
 	await ensureZellijConfig();
 
 	try {
-		// Create a unique session name to avoid conflicts with existing sessions
 		const sessionName = `ccmanager-${Date.now()}`;
-
 		console.log(`🎯 Creating new Zellij session: ${sessionName}`);
 
-		// Prepare a temporary layout that auto-runs ccmanager inside Zellij
 		const {promises: fs} = await import('fs');
 		const os = await import('os');
 		const path = await import('path');
 
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ccmanager-zellij-'));
 		const layoutPath = path.join(tempDir, 'layout.kdl');
-
-		// Zellij layout to run ccmanager inside a pane using direct command
-		const layoutContent = `layout {
-  tab name="CCManager" {
-    pane {
-      cwd "${process.cwd()}"
-      command "ccmanager"
-      args "--no-zellij"
-    }
-  }
-}`;
+		const layoutContent = `layout {\n  tab name="CCManager" {\n    pane {\n      cwd "${process.cwd()}"\n      command "ccmanager"\n      args "--no-zellij"\n    }\n  }\n}`;
 
 		await fs.writeFile(layoutPath, layoutContent, 'utf8');
 
-		// Launch Zellij with the layout and a unique session
 		const zellijProcess = spawn(
 			'zellij',
 			['--layout', layoutPath, 'attach', '--create', sessionName],
@@ -137,12 +108,8 @@ async function launchInZellij(): Promise<void> {
 			console.error('❌ Failed to start Zellij:');
 			console.error(`   ${error.message}`);
 			console.error('\n💡 Solutions:');
-			console.error(
-				'   1. Install Zellij: https://zellij.dev/documentation/installation',
-			);
-			console.error(
-				'   2. Run with --no-zellij flag to skip Zellij integration',
-			);
+			console.error('   1. Install Zellij: https://zellij.dev/documentation/installation');
+			console.error('   2. Run with --no-zellij flag to skip Zellij integration');
 			console.error('   3. Use: ccmanager --no-zellij');
 			process.exit(1);
 		});
@@ -160,24 +127,18 @@ async function launchInZellij(): Promise<void> {
 	}
 }
 
-/**
- * Main execution logic
- */
 async function main(): Promise<void> {
-	// If --no-zellij flag is provided, run directly
+	worktreeConfigManager.initialize();
+
 	if (cli.flags.noZellij) {
 		console.log('🖥️  Running CCManager directly (without Zellij)...');
 		render(<App />);
 		return;
 	}
 
-	// Check if we're already inside Zellij
 	if (ZellijService.isInsideZellij()) {
 		console.log('✅ Already inside Zellij session');
-
-		// Clear console before rendering to prevent double display
 		process.stdout.write('\x1B[2J\x1B[H');
-
 		render(<App />, {
 			stdout: process.stdout,
 			stdin: process.stdin,
@@ -185,23 +146,16 @@ async function main(): Promise<void> {
 		return;
 	}
 
-	// Check if Zellij is available
 	if (!ZellijService.isZellijAvailable()) {
-		console.log(
-			'⚠️  Zellij not found. Running directly without Zellij integration.',
-		);
-		console.log(
-			'💡 Install Zellij for the best experience: https://zellij.dev/documentation/installation\n',
-		);
+		console.log('⚠️  Zellij not found. Running directly without Zellij integration.');
+		console.log('💡 Install Zellij for the best experience: https://zellij.dev/documentation/installation\n');
 		render(<App />);
 		return;
 	}
 
-	// Launch in Zellij
 	await launchInZellij();
 }
 
-// Execute main function
 main().catch(error => {
 	console.error('❌ Unexpected error:', error);
 	process.exit(1);

@@ -1,12 +1,12 @@
 {
 	"name": "ccmanager",
-	"version": "0.1.5",
-	"description": "TUI application for managing multiple AI coder sessions across Git worktrees",
+	"version": "1.1.0",
+	"description": "TUI application for managing multiple Claude Code sessions across Git worktrees with Zellij support",
 	"license": "MIT",
 	"author": "Kodai Kabasawa",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/kbwo/ccmanager.git"
+		"url": "https://github.com/c9katayama/ccmanager-zellij.git"
 	},
 	"keywords": [
 		"claude",

@@ -2,12 +2,32 @@ import {execSync} from 'child_process';
 import {existsSync} from 'fs';
 import path from 'path';
 import {Worktree} from '../types/index.js';
+import {setWorktreeParentBranch} from '../utils/worktreeConfig.js';
 
 export class WorktreeService {
 	private rootPath: string;
+	private gitRootPath: string;
 
 	constructor(rootPath?: string) {
 		this.rootPath = rootPath || process.cwd();
+		// Get the actual git repository root for worktree operations
+		this.gitRootPath = this.getGitRepositoryRoot();
+	}
+
+	private getGitRepositoryRoot(): string {
+		try {
+			// Get the common git directory
+			const gitCommonDir = execSync('git rev-parse --git-common-dir', {
+				cwd: this.rootPath,
+				encoding: 'utf8',
+			}).trim();
+
+			// The parent of .git is the actual repository root
+			return path.dirname(gitCommonDir);
+		} catch {
+			// Fallback to current directory if command fails
+			return this.rootPath;
+		}
 	}
 
 	getWorktrees(): Worktree[] {
@@ -20,32 +40,49 @@ export class WorktreeService {
 			const worktrees: Worktree[] = [];
 			const lines = output.trim().split('\n');
 
-			let currentWorktree: Partial<Worktree> = {};
-
-			for (const line of lines) {
-				if (line.startsWith('worktree ')) {
-					if (currentWorktree.path) {
-						worktrees.push(currentWorktree as Worktree);
-					}
-					currentWorktree = {
-						path: line.substring(9),
-						isMainWorktree: false,
-						hasSession: false,
-					};
-				} else if (line.startsWith('branch ')) {
-					let branch = line.substring(7);
-					// Remove refs/heads/ prefix if present
-					if (branch.startsWith('refs/heads/')) {
-						branch = branch.substring(11);
-					}
-					currentWorktree.branch = branch;
-				} else if (line === 'bare') {
-					currentWorktree.isMainWorktree = true;
+			const parseWorktree = (
+				lines: string[],
+				startIndex: number,
+			): [Worktree | null, number] => {
+				const worktreeLine = lines[startIndex];
+				if (!worktreeLine?.startsWith('worktree ')) {
+					return [null, startIndex];
 				}
-			}
 
-			if (currentWorktree.path) {
-				worktrees.push(currentWorktree as Worktree);
+				const worktree: Worktree = {
+					path: worktreeLine.substring(9),
+					isMainWorktree: false,
+					hasSession: false,
+				};
+
+				let i = startIndex + 1;
+				while (
+					i < lines.length &&
+					lines[i] &&
+					!lines[i]!.startsWith('worktree ')
+				) {
+					const line = lines[i];
+					if (line && line.startsWith('branch ')) {
+						const branch = line.substring(7);
+						worktree.branch = branch.startsWith('refs/heads/')
+							? branch.substring(11)
+							: branch;
+					} else if (line === 'bare') {
+						worktree.isMainWorktree = true;
+					}
+					i++;
+				}
+
+				return [worktree, i];
+			};
+
+			let index = 0;
+			while (index < lines.length) {
+				const [worktree, nextIndex] = parseWorktree(lines, index);
+				if (worktree) {
+					worktrees.push(worktree);
+				}
+				index = nextIndex > index ? nextIndex : index + 1;
 			}
 
 			// Mark the first worktree as main if none are marked
@@ -87,11 +124,84 @@ export class WorktreeService {
 		return this.rootPath;
 	}
 
+	getDefaultBranch(): string {
+		try {
+			// Try to get the default branch from origin
+			const defaultBranch = execSync(
+				"git symbolic-ref refs/remotes/origin/HEAD | sed 's@^refs/remotes/origin/@@'",
+				{
+					cwd: this.rootPath,
+					encoding: 'utf8',
+					shell: '/bin/bash',
+				},
+			).trim();
+			return defaultBranch || 'main';
+		} catch {
+			// Fallback to common default branch names
+			try {
+				execSync('git rev-parse --verify main', {
+					cwd: this.rootPath,
+					encoding: 'utf8',
+				});
+				return 'main';
+			} catch {
+				try {
+					execSync('git rev-parse --verify master', {
+						cwd: this.rootPath,
+						encoding: 'utf8',
+					});
+					return 'master';
+				} catch {
+					return 'main';
+				}
+			}
+		}
+	}
+
+	getAllBranches(): string[] {
+		try {
+			const output = execSync(
+				"git branch -a --format='%(refname:short)' | grep -v HEAD | sort -u",
+				{
+					cwd: this.rootPath,
+					encoding: 'utf8',
+					shell: '/bin/bash',
+				},
+			);
+
+			const branches = output
+				.trim()
+				.split('\n')
+				.filter(branch => branch && !branch.startsWith('origin/'))
+				.map(branch => branch.trim());
+
+			// Also include remote branches without origin/ prefix
+			const remoteBranches = output
+				.trim()
+				.split('\n')
+				.filter(branch => branch.startsWith('origin/'))
+				.map(branch => branch.replace('origin/', ''));
+
+			// Merge and deduplicate
+			const allBranches = [...new Set([...branches, ...remoteBranches])];
+
+			return allBranches.filter(branch => branch);
+		} catch {
+			return [];
+		}
+	}
+
 	createWorktree(
 		worktreePath: string,
 		branch: string,
+		baseBranch: string,
 	): {success: boolean; error?: string} {
 		try {
+			// Resolve the worktree path relative to the git repository root
+			const resolvedPath = path.isAbsolute(worktreePath)
+				? worktreePath
+				: path.join(this.gitRootPath, worktreePath);
+
 			// Check if branch exists
 			let branchExists = false;
 			try {
@@ -105,14 +215,28 @@ export class WorktreeService {
 			}
 
 			// Create the worktree
-			const command = branchExists
-				? `git worktree add "${worktreePath}" "${branch}"`
-				: `git worktree add -b "${branch}" "${worktreePath}"`;
+			let command: string;
+			if (branchExists) {
+				command = `git worktree add "${resolvedPath}" "${branch}"`;
+			} else {
+				// Create new branch from specified base branch
+				command = `git worktree add -b "${branch}" "${resolvedPath}" "${baseBranch}"`;
+			}
 
 			execSync(command, {
-				cwd: this.rootPath,
+				cwd: this.gitRootPath, // Execute from git root to ensure proper resolution
 				encoding: 'utf8',
 			});
+
+			// Store the parent branch in worktree config
+			try {
+				setWorktreeParentBranch(resolvedPath, baseBranch);
+			} catch (error) {
+				console.error(
+					'Warning: Failed to set parent branch in worktree config:',
+					error,
+				);
+			}
 
 			return {success: true};
 		} catch (error) {
@@ -124,7 +248,10 @@ export class WorktreeService {
 		}
 	}
 
-	deleteWorktree(worktreePath: string): {success: boolean; error?: string} {
+	deleteWorktree(
+		worktreePath: string,
+		options?: {deleteBranch?: boolean},
+	): {success: boolean; error?: string} {
 		try {
 			// Get the worktree info to find the branch
 			const worktrees = this.getWorktrees();
@@ -150,16 +277,19 @@ export class WorktreeService {
 				encoding: 'utf8',
 			});
 
-			// Delete the branch if it exists
-			const branchName = worktree.branch.replace('refs/heads/', '');
-			try {
-				execSync(`git branch -D "${branchName}"`, {
-					cwd: this.rootPath,
-					encoding: 'utf8',
-				});
-			} catch {
-				// Branch might not exist or might be checked out elsewhere
-				// This is not a fatal error
+			// Delete the branch if requested (default to true for backward compatibility)
+			const deleteBranch = options?.deleteBranch ?? true;
+			if (deleteBranch && worktree.branch) {
+				const branchName = worktree.branch.replace('refs/heads/', '');
+				try {
+					execSync(`git branch -D "${branchName}"`, {
+						cwd: this.rootPath,
+						encoding: 'utf8',
+					});
+				} catch {
+					// Branch might not exist or might be checked out elsewhere
+					// This is not a fatal error
+				}
 			}
 
 			return {success: true};
@@ -181,7 +311,8 @@ export class WorktreeService {
 			// Get worktrees to find the target worktree path
 			const worktrees = this.getWorktrees();
 			const targetWorktree = worktrees.find(
-				wt => wt.branch.replace('refs/heads/', '') === targetBranch,
+				wt =>
+					wt.branch && wt.branch.replace('refs/heads/', '') === targetBranch,
 			);
 
 			if (!targetWorktree) {
@@ -195,7 +326,8 @@ export class WorktreeService {
 			if (useRebase) {
 				// For rebase, we need to checkout source branch and rebase it onto target
 				const sourceWorktree = worktrees.find(
-					wt => wt.branch.replace('refs/heads/', '') === sourceBranch,
+					wt =>
+						wt.branch && wt.branch.replace('refs/heads/', '') === sourceBranch,
 				);
 
 				if (!sourceWorktree) {
@@ -243,7 +375,7 @@ export class WorktreeService {
 			// Get worktrees to find the worktree by branch
 			const worktrees = this.getWorktrees();
 			const worktree = worktrees.find(
-				wt => wt.branch.replace('refs/heads/', '') === branch,
+				wt => wt.branch && wt.branch.replace('refs/heads/', '') === branch,
 			);
 
 			if (!worktree) {

@@ -193,6 +193,7 @@ const ConfigureHooks: React.FC<ConfigureHooksProps> = ({onComplete}) => {
 				itemComponent={({isSelected, label}) => (
 					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
 				)}
+				limit={10}
 			/>
 
 			<Box marginTop={1}>

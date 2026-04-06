@@ -1,4 +1,5 @@
-import {spawn, IPty} from 'node-pty';
+import {spawn} from 'node-pty';
+import type {IPty} from 'node-pty';
 import {
 	Session,
 	SessionManager as ISessionManager,
@@ -11,6 +12,7 @@ import {exec} from 'child_process';
 import {configurationManager} from './configurationManager.js';
 import {WorktreeService} from './worktreeService.js';
 import {ZellijService} from './zellijService.js';
+import {createStateDetector} from './stateDetector.js';
 const {Terminal} = pkg;
 type TerminalType = InstanceType<typeof Terminal>;
 
@@ -20,57 +22,27 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 	private busyTimers: Map<string, NodeJS.Timeout> = new Map();
 	private zellijStatusTimer?: NodeJS.Timeout;
 
-	private stripAnsi(str: string): string {
-		// Remove all ANSI escape sequences including cursor movement, color codes, etc.
-		return str
-			.replace(/\x1b\[[0-9;]*m/g, '') // Color codes (including 24-bit)
-			.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '') // CSI sequences
-			.replace(/\x1b\][^\x07]*\x07/g, '') // OSC sequences
-			.replace(/\x1b[PX^_].*?\x1b\\/g, '') // DCS/PM/APC/SOS sequences
-			.replace(/\x1b\[\?[0-9;]*[hl]/g, '') // Private mode sequences
-			.replace(/\x1b[>=]/g, '') // Other escape sequences
-			.replace(/[\x00-\x09\x0B-\x1F\x7F]/g, '') // Control characters except newline (\x0A)
-			.replace(/\r/g, '') // Carriage returns
-			.replace(/^[0-9;]+m/gm, '') // Orphaned color codes at line start
-			.replace(/[0-9]+;[0-9]+;[0-9;]+m/g, ''); // Orphaned 24-bit color codes
+	private spawn(
+		command: string,
+		args: string[],
+		worktreePath: string,
+	): IPty {
+		const spawnOptions = {
+			name: 'xterm-color',
+			cols: process.stdout.columns || 80,
+			rows: process.stdout.rows || 24,
+			cwd: worktreePath,
+			env: process.env,
+		};
+
+		return spawn(command, args, spawnOptions);
 	}
 
-	detectTerminalState(terminal: InstanceType<typeof Terminal>): SessionState {
-		// Get the last 30 lines from the terminal buffer
-		const buffer = terminal.buffer.active;
-		const lines: string[] = [];
-
-		// Start from the bottom and work our way up
-		for (let i = buffer.length - 1; i >= 0 && lines.length < 30; i--) {
-			const line = buffer.getLine(i);
-			if (line) {
-				const text = line.translateToString(true);
-				// Skip empty lines at the bottom
-				if (lines.length > 0 || text.trim() !== '') {
-					lines.unshift(text);
-				}
-			}
-		}
-
-		// Join lines and check for patterns
-		const content = lines.join('\n');
-		const lowerContent = content.toLowerCase();
-
-		// Check for waiting prompts with box character
-		if (
-			content.includes('│ Do you want') ||
-			content.includes('│ Would you like')
-		) {
-			return 'waiting_input';
-		}
-
-		// Check for busy state
-		if (lowerContent.includes('esc to interrupt')) {
-			return 'busy';
-		}
-
-		// Otherwise idle
-		return 'idle';
+	detectTerminalState(session: Session): SessionState {
+		// Create a detector based on the session's detection strategy
+		const strategy = session.detectionStrategy || 'claude';
+		const detector = createStateDetector(strategy);
+		return session.terminal ? detector.detectState(session.terminal) : 'idle';
 	}
 
 	constructor() {
@@ -83,10 +55,16 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 		}
 	}
 
+	createSession(worktreePath: string): Session;
 	createSession(
 		worktreePath: string,
-		commandType: CommandType = 'claude',
-		isZellijSession: boolean = false,
+		commandType: CommandType,
+		isZellijSession?: boolean,
+	): Session;
+	createSession(
+		worktreePath: string,
+		commandType?: CommandType,
+		isZellijSession?: boolean
 	): Session {
 		// Check if session already exists
 		const existing = this.sessions.get(worktreePath);
@@ -98,20 +76,36 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			.toString(36)
 			.substr(2, 9)}`;
 
-		// Determine command and arguments based on commandType
+		// Get command configuration - prefer commandType if provided, otherwise use presets
 		let command: string;
 		let args: string[];
+		let commandConfig: any;
+		let defaultPreset: any;
 
-		if (commandType === 'codex') {
-			command = 'codex';
-			args = process.env['CCMANAGER_CODEX_ARGS']
-				? process.env['CCMANAGER_CODEX_ARGS'].split(' ')
-				: [];
+		if (commandType) {
+			// Legacy mode - use commandType for backwards compatibility
+			if (commandType === 'codex') {
+				command = 'codex';
+				args = process.env['CCMANAGER_CODEX_ARGS']
+					? process.env['CCMANAGER_CODEX_ARGS'].split(' ')
+					: [];
+			} else if (commandType === 'cursor') {
+				command = 'cursor';
+				args = [];
+			} else {
+				command = 'claude';
+				args = process.env['CCMANAGER_CLAUDE_ARGS']
+					? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
+					: [];
+			}
+			commandConfig = { command, args };
+			defaultPreset = { id: 'legacy', name: commandType, command, args };
 		} else {
-			command = 'claude';
-			args = process.env['CCMANAGER_CLAUDE_ARGS']
-				? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
-				: [];
+			// Backward-compatible default command config derived from the default preset
+			commandConfig = configurationManager.getCommandConfig();
+			defaultPreset = configurationManager.getDefaultPreset();
+			command = commandConfig.command;
+			args = commandConfig.args || [];
 		}
 
 		let ptyProcess: IPty | null;
@@ -122,14 +116,23 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			ptyProcess = null;
 			terminal = null;
 		} else {
-			// Normal session with actual PTY process
-			ptyProcess = spawn(command, args, {
-				name: 'xterm-color',
-				cols: process.stdout.columns || 80,
-				rows: process.stdout.rows || 24,
-				cwd: worktreePath,
-				env: process.env,
-			});
+			// Normal session with actual PTY process - try with fallback support
+			try {
+				ptyProcess = this.spawn(command, args, worktreePath);
+			} catch (error) {
+				// If primary command fails and we have fallback args, try them
+				if (commandConfig.fallbackArgs && !commandType) {
+					try {
+						ptyProcess = this.spawn(command, commandConfig.fallbackArgs, worktreePath);
+					} catch (_fallbackError) {
+						// Both attempts failed, throw the original error
+						throw error;
+					}
+				} else {
+					// No fallback args, throw the error
+					throw error;
+				}
+			}
 
 			// Create virtual terminal for state detection
 			terminal = new Terminal({
@@ -149,8 +152,13 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			lastActivity: new Date(),
 			isActive: false,
 			terminal,
-			commandType,
-			isZellijSession,
+			commandType: commandType || 'claude',
+			isZellijSession: isZellijSession || false,
+			isPrimaryCommand: true,
+			commandConfig,
+			presetId: defaultPreset.id,
+			presetName: defaultPreset.name,
+			detectionStrategy: defaultPreset.detectionStrategy || 'claude',
 		};
 
 		// Set up persistent background data handler for state detection
@@ -163,12 +171,96 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 		return session;
 	}
 
-	private setupBackgroundHandler(session: Session): void {
-		// Skip setup for Zellij sessions as they don't have real PTY processes
-		if (session.isZellijSession) {
-			return;
+	createSessionWithPreset(
+		worktreePath: string,
+		presetId?: string,
+	): Session {
+		// Check if session already exists
+		const existing = this.sessions.get(worktreePath);
+		if (existing) {
+			return existing;
 		}
 
+		const id = `session-${Date.now()}-${Math.random()
+			.toString(36)
+			.substr(2, 9)}`;
+
+		// Get preset configuration
+		let preset = presetId ? configurationManager.getPresetById(presetId) : null;
+		if (!preset) {
+			preset = configurationManager.getDefaultPreset();
+		}
+
+		const command = preset.command;
+		const args = preset.args || [];
+		const commandConfig = {
+			command: preset.command,
+			args: preset.args,
+			fallbackArgs: preset.fallbackArgs,
+		};
+
+		// Try to spawn the process
+		let ptyProcess: IPty;
+		let isPrimaryCommand = true;
+
+		try {
+			ptyProcess = this.spawn(command, args, worktreePath);
+		} catch (error) {
+			// If primary command fails and we have fallback args, try them
+			if (preset.fallbackArgs) {
+				try {
+					ptyProcess = this.spawn(
+						command,
+						preset.fallbackArgs,
+						worktreePath,
+					);
+					isPrimaryCommand = false;
+				} catch (_fallbackError) {
+					// Both attempts failed, throw the original error
+					throw error;
+				}
+			} else {
+				// No fallback args, throw the error
+				throw error;
+			}
+		}
+
+		// Create virtual terminal for state detection
+		const terminal = new Terminal({
+			cols: process.stdout.columns || 80,
+			rows: process.stdout.rows || 24,
+			allowProposedApi: true,
+		});
+
+		const session: Session = {
+			id,
+			worktreePath,
+			process: ptyProcess,
+			state: 'busy', // Session starts as busy when created
+			output: [],
+			outputHistory: [],
+			lastActivity: new Date(),
+			isActive: false,
+			terminal,
+			commandType: 'claude',
+			isPrimaryCommand,
+			commandConfig,
+			presetId: preset.id,
+			presetName: preset.name,
+			detectionStrategy: preset.detectionStrategy || 'claude',
+		};
+
+		// Set up persistent background data handler for state detection
+		this.setupBackgroundHandler(session);
+
+		this.sessions.set(worktreePath, session);
+
+		this.emit('sessionCreated', session);
+
+		return session;
+	}
+
+	private setupDataHandler(session: Session): void {
 		// This handler always runs for all data
 		session.process?.onData((data: string) => {
 			// Write data to virtual terminal
@@ -198,13 +290,53 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 				this.emit('sessionData', session, data);
 			}
 		});
+	}
+
+	private setupExitHandler(session: Session): void {
+		session.process?.onExit(async (e: {exitCode: number; signal?: number}) => {
+			// Check if we should attempt fallback
+			if (e.exitCode === 1 && !e.signal && session.isPrimaryCommand) {
+				try {
+					// Spawn fallback process
+					const fallbackProcess = await this.spawn(
+						session.commandConfig?.command || 'claude',
+						session.commandConfig?.fallbackArgs || [],
+						session.worktreePath,
+					);
+
+					// Replace the process
+					session.process = fallbackProcess;
+					session.isPrimaryCommand = false;
+
+					// Setup handlers for the new process (data and exit only)
+					this.setupDataHandler(session);
+					this.setupExitHandler(session);
+
+					// Emit event to notify process replacement
+					this.emit('sessionProcessReplaced', session);
+				} catch (_error) {
+					// Fallback failed, proceed with cleanup
+					this.cleanupSession(session);
+				}
+			} else {
+				// No fallback needed or possible, cleanup
+				this.cleanupSession(session);
+			}
+		});
+	}
+
+	private setupBackgroundHandler(session: Session): void {
+		if (session.isZellijSession) {
+			return;
+		}
+
+		// Setup data handler
+		this.setupDataHandler(session);
 
 		// Set up interval-based state detection
 		session.stateCheckInterval = setInterval(() => {
 			const oldState = session.state;
-			const newState = session.terminal
-				? this.detectTerminalState(session.terminal)
-				: 'idle';
+			const newState = this.detectTerminalState(session);
 
 			if (newState !== oldState) {
 				session.state = newState;
@@ -213,17 +345,20 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			}
 		}, 100); // Check every 100ms
 
-		session.process?.onExit(() => {
-			// Clear the state check interval
-			if (session.stateCheckInterval) {
-				clearInterval(session.stateCheckInterval);
-			}
-			// Update state to idle before destroying
-			session.state = 'idle';
-			this.emit('sessionStateChanged', session);
-			this.destroySession(session.worktreePath);
-			this.emit('sessionExit', session);
-		});
+		// Setup exit handler
+		this.setupExitHandler(session);
+	}
+
+	private cleanupSession(session: Session): void {
+		// Clear the state check interval
+		if (session.stateCheckInterval) {
+			clearInterval(session.stateCheckInterval);
+		}
+		// Update state to idle before destroying
+		session.state = 'idle';
+		this.emit('sessionStateChanged', session);
+		this.destroySession(session.worktreePath);
+		this.emit('sessionExit', session);
 	}
 
 	getSession(worktreePath: string): Session | undefined {

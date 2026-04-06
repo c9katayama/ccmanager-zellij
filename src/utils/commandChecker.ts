@@ -1,9 +1,11 @@
 import {execSync} from 'child_process';
 import {CommandType} from '../types/index.js';
+import {isExternalCommandAvailable} from './externalApps.js';
 
 export interface CommandAvailability {
 	claude: boolean;
 	codex: boolean;
+	codexApp: boolean;
 	cursor: boolean;
 	available: CommandType[];
 }
@@ -31,25 +33,19 @@ function isCommandAvailable(command: string): boolean {
 export function checkCommandAvailability(): CommandAvailability {
 	const claude = isCommandAvailable('claude');
 	const codex = isCommandAvailable('codex');
-	// Cursor CLI: prefer `cursor` if present; fallback to `open -a Cursor`
-	const cursorCli = isCommandAvailable('cursor');
-	let cursor = cursorCli;
-	if (!cursorCli && process.platform === 'darwin') {
- 		try {
- 			// Check if the app exists (open -Ra exits 0 if found)
- 			execSync('open -Ra Cursor', {stdio: 'ignore'});
- 			cursor = true;
- 		} catch {}
- 	}
+	const cursor = isExternalCommandAvailable('cursor');
+	const codexApp = isExternalCommandAvailable('codex-app');
 
 	const available: CommandType[] = [];
 	if (claude) available.push('claude');
 	if (codex) available.push('codex');
 	if (cursor) available.push('cursor');
+	if (codexApp) available.push('codex-app');
 
 	return {
 		claude,
 		codex,
+		codexApp,
 		cursor,
 		available,
 	};
@@ -66,8 +62,9 @@ export function getDefaultCommandType(
 		return null;
 	}
 
-	// Preference order: Cursor > Codex > Claude
+	// Preference order: Cursor > Codex App > Codex CLI > Claude
 	if (availability.cursor) return 'cursor';
+	if (availability.codexApp) return 'codex-app';
 	if (availability.codex) return 'codex';
 	if (availability.claude) return 'claude';
 	return availability.available[0] || null;
