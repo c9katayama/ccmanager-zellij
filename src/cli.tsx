@@ -33,7 +33,9 @@ const cli = meow(
 );
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
-	console.error('Error: ccmanager must be run in an interactive terminal (TTY)');
+	console.error(
+		'Error: ccmanager must be run in an interactive terminal (TTY)',
+	);
 	process.exit(1);
 }
 
@@ -69,7 +71,9 @@ async function launchInZellij(): Promise<void> {
 	console.log('   2. You will be placed inside the Zellij environment');
 	console.log('   3. CCManager will start automatically inside Zellij');
 	console.log('');
-	console.log("💡 If CCManager doesn't start automatically, run: ccmanager --no-zellij");
+	console.log(
+		"💡 If CCManager doesn't start automatically, run: ccmanager --no-zellij",
+	);
 	console.log('💡 Press Ctrl+P followed by D to detach from Zellij later');
 	console.log('');
 
@@ -83,7 +87,9 @@ async function launchInZellij(): Promise<void> {
 		const os = await import('os');
 		const path = await import('path');
 
-		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ccmanager-zellij-'));
+		const tempDir = await fs.mkdtemp(
+			path.join(os.tmpdir(), 'ccmanager-zellij-'),
+		);
 		const layoutPath = path.join(tempDir, 'layout.kdl');
 		const layoutContent = `layout {\n  tab name="CCManager" {\n    pane {\n      cwd "${process.cwd()}"\n      command "ccmanager"\n      args "--no-zellij"\n    }\n  }\n}`;
 
@@ -108,8 +114,12 @@ async function launchInZellij(): Promise<void> {
 			console.error('❌ Failed to start Zellij:');
 			console.error(`   ${error.message}`);
 			console.error('\n💡 Solutions:');
-			console.error('   1. Install Zellij: https://zellij.dev/documentation/installation');
-			console.error('   2. Run with --no-zellij flag to skip Zellij integration');
+			console.error(
+				'   1. Install Zellij: https://zellij.dev/documentation/installation',
+			);
+			console.error(
+				'   2. Run with --no-zellij flag to skip Zellij integration',
+			);
 			console.error('   3. Use: ccmanager --no-zellij');
 			process.exit(1);
 		});
@@ -147,8 +157,12 @@ async function main(): Promise<void> {
 	}
 
 	if (!ZellijService.isZellijAvailable()) {
-		console.log('⚠️  Zellij not found. Running directly without Zellij integration.');
-		console.log('💡 Install Zellij for the best experience: https://zellij.dev/documentation/installation\n');
+		console.log(
+			'⚠️  Zellij not found. Running directly without Zellij integration.',
+		);
+		console.log(
+			'💡 Install Zellij for the best experience: https://zellij.dev/documentation/installation\n',
+		);
 		render(<App />);
 		return;
 	}

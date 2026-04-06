@@ -22,11 +22,7 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 	private busyTimers: Map<string, NodeJS.Timeout> = new Map();
 	private zellijStatusTimer?: NodeJS.Timeout;
 
-	private spawn(
-		command: string,
-		args: string[],
-		worktreePath: string,
-	): IPty {
+	private spawn(command: string, args: string[], worktreePath: string): IPty {
 		const spawnOptions = {
 			name: 'xterm-color',
 			cols: process.stdout.columns || 80,
@@ -64,7 +60,7 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 	createSession(
 		worktreePath: string,
 		commandType?: CommandType,
-		isZellijSession?: boolean
+		isZellijSession?: boolean,
 	): Session {
 		// Check if session already exists
 		const existing = this.sessions.get(worktreePath);
@@ -98,8 +94,8 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
 					: [];
 			}
-			commandConfig = { command, args };
-			defaultPreset = { id: 'legacy', name: commandType, command, args };
+			commandConfig = {command, args};
+			defaultPreset = {id: 'legacy', name: commandType, command, args};
 		} else {
 			// Backward-compatible default command config derived from the default preset
 			commandConfig = configurationManager.getCommandConfig();
@@ -123,7 +119,11 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 				// If primary command fails and we have fallback args, try them
 				if (commandConfig.fallbackArgs && !commandType) {
 					try {
-						ptyProcess = this.spawn(command, commandConfig.fallbackArgs, worktreePath);
+						ptyProcess = this.spawn(
+							command,
+							commandConfig.fallbackArgs,
+							worktreePath,
+						);
 					} catch (_fallbackError) {
 						// Both attempts failed, throw the original error
 						throw error;
@@ -171,10 +171,7 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 		return session;
 	}
 
-	createSessionWithPreset(
-		worktreePath: string,
-		presetId?: string,
-	): Session {
+	createSessionWithPreset(worktreePath: string, presetId?: string): Session {
 		// Check if session already exists
 		const existing = this.sessions.get(worktreePath);
 		if (existing) {
@@ -209,11 +206,7 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			// If primary command fails and we have fallback args, try them
 			if (preset.fallbackArgs) {
 				try {
-					ptyProcess = this.spawn(
-						command,
-						preset.fallbackArgs,
-						worktreePath,
-					);
+					ptyProcess = this.spawn(command, preset.fallbackArgs, worktreePath);
 					isPrimaryCommand = false;
 				} catch (_fallbackError) {
 					// Both attempts failed, throw the original error
@@ -464,7 +457,9 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					);
 					const isActive = await ZellijService.isPaneActive(
 						paneName,
-						(session.commandType === 'cursor' ? 'claude' : session.commandType) as 'claude' | 'codex',
+						(session.commandType === 'cursor'
+							? 'claude'
+							: session.commandType) as 'claude' | 'codex',
 					);
 
 					// More nuanced state detection
@@ -476,7 +471,9 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					} else {
 						// Check if process exists but is idle
 						const processExists = await ZellijService.isProcessRunning(
-							(session.commandType === 'cursor' ? 'claude' : session.commandType) as 'claude' | 'codex',
+							(session.commandType === 'cursor'
+								? 'claude'
+								: session.commandType) as 'claude' | 'codex',
 						);
 						newState = processExists ? 'idle' : 'idle'; // Process ended
 					}

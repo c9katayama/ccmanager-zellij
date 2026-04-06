@@ -86,7 +86,9 @@ export function openWorktreeInExternalApp(
 		try {
 			execFileSync(app.cliCommand, [worktreePath], {stdio: 'ignore'});
 			return;
-		} catch {}
+		} catch {
+			// Fall back to opening the desktop app directly.
+		}
 	}
 
 	if (process.platform !== 'darwin') {
@@ -100,7 +102,9 @@ export function openWorktreeInExternalApp(
 			});
 			return;
 		}
-	} catch {}
+	} catch {
+		// Fall back to app-name based launch when bundle launch fails.
+	}
 
 	execFileSync('open', ['-a', app.appName, worktreePath], {stdio: 'ignore'});
 }

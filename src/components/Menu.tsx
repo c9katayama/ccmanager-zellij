@@ -256,8 +256,9 @@ const Menu: React.FC<MenuProps> = React.memo(function Menu({
 
 			<Box marginTop={1} flexDirection="column">
 				<Text dimColor>
-					Status: {STATUS_ICONS.BUSY} {STATUS_LABELS.BUSY} {STATUS_ICONS.WAITING}{' '}
-					{STATUS_LABELS.WAITING} {STATUS_ICONS.IDLE} {STATUS_LABELS.IDLE}
+					Status: {STATUS_ICONS.BUSY} {STATUS_LABELS.BUSY}{' '}
+					{STATUS_ICONS.WAITING} {STATUS_LABELS.WAITING} {STATUS_ICONS.IDLE}{' '}
+					{STATUS_LABELS.IDLE}
 				</Text>
 				<Text dimColor>
 					Controls: ↑↓ Navigate Enter Select | Hotkeys: 0-9 N M D C Q

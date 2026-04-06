@@ -18,6 +18,13 @@ export interface Worktree {
 	gitStatusError?: string;
 }
 
+export interface BranchReference {
+	name: string;
+	ref: string;
+	isRemote: boolean;
+	remoteName?: string;
+}
+
 export interface Session {
 	id: string;
 	worktreePath: string;

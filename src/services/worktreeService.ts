@@ -1,7 +1,7 @@
 import {execSync} from 'child_process';
 import {existsSync} from 'fs';
 import path from 'path';
-import {Worktree} from '../types/index.js';
+import {BranchReference, Worktree} from '../types/index.js';
 import {setWorktreeParentBranch} from '../utils/worktreeConfig.js';
 
 export class WorktreeService {
@@ -159,9 +159,20 @@ export class WorktreeService {
 	}
 
 	getAllBranches(): string[] {
+		const branchReferences = this.getBranchReferences();
+		const uniqueBranches = new Set<string>();
+
+		for (const branchReference of branchReferences) {
+			uniqueBranches.add(branchReference.name);
+		}
+
+		return [...uniqueBranches];
+	}
+
+	getBranchReferences(): BranchReference[] {
 		try {
 			const output = execSync(
-				"git branch -a --format='%(refname:short)' | grep -v HEAD | sort -u",
+				"git for-each-ref --format='%(refname)' refs/heads refs/remotes | grep -v '/HEAD$' | sort -u",
 				{
 					cwd: this.rootPath,
 					encoding: 'utf8',
@@ -169,23 +180,42 @@ export class WorktreeService {
 				},
 			);
 
-			const branches = output
+			return output
 				.trim()
 				.split('\n')
-				.filter(branch => branch && !branch.startsWith('origin/'))
-				.map(branch => branch.trim());
+				.map(branch => branch.trim())
+				.filter(branch => branch)
+				.map(branch => {
+					if (branch.startsWith('refs/remotes/')) {
+						const remoteRef = branch.replace(/^refs\/remotes\//, '');
+						const remoteMatch = remoteRef.match(/^([^/]+)\/(.+)$/);
 
-			// Also include remote branches without origin/ prefix
-			const remoteBranches = output
-				.trim()
-				.split('\n')
-				.filter(branch => branch.startsWith('origin/'))
-				.map(branch => branch.replace('origin/', ''));
+						return {
+							name: remoteMatch?.[2] || remoteRef,
+							ref: remoteRef,
+							isRemote: true,
+							remoteName: remoteMatch?.[1],
+						};
+					}
 
-			// Merge and deduplicate
-			const allBranches = [...new Set([...branches, ...remoteBranches])];
+					const localRef = branch.replace(/^refs\/heads\//, '');
+					return {
+						name: localRef,
+						ref: localRef,
+						isRemote: false,
+					};
+				})
+				.sort((left, right) => {
+					if (left.isRemote !== right.isRemote) {
+						return left.isRemote ? 1 : -1;
+					}
 
-			return allBranches.filter(branch => branch);
+					if (left.name === right.name) {
+						return left.ref.localeCompare(right.ref);
+					}
+
+					return left.name.localeCompare(right.name);
+				});
 		} catch {
 			return [];
 		}
@@ -195,6 +225,7 @@ export class WorktreeService {
 		worktreePath: string,
 		branch: string,
 		baseBranch: string,
+		existingBranchRef?: string,
 	): {success: boolean; error?: string} {
 		try {
 			// Resolve the worktree path relative to the git repository root
@@ -202,22 +233,21 @@ export class WorktreeService {
 				? worktreePath
 				: path.join(this.gitRootPath, worktreePath);
 
-			// Check if branch exists
-			let branchExists = false;
-			try {
-				execSync(`git rev-parse --verify ${branch}`, {
-					cwd: this.rootPath,
-					encoding: 'utf8',
-				});
-				branchExists = true;
-			} catch {
-				// Branch doesn't exist
-			}
+			const branchExists = this.hasLocalBranch(branch);
+			const resolvedExistingBranchRef =
+				existingBranchRef && this.hasReference(existingBranchRef)
+					? existingBranchRef
+					: undefined;
 
 			// Create the worktree
 			let command: string;
 			if (branchExists) {
 				command = `git worktree add "${resolvedPath}" "${branch}"`;
+			} else if (
+				resolvedExistingBranchRef &&
+				resolvedExistingBranchRef !== branch
+			) {
+				command = `git worktree add --track -b "${branch}" "${resolvedPath}" "${resolvedExistingBranchRef}"`;
 			} else {
 				// Create new branch from specified base branch
 				command = `git worktree add -b "${branch}" "${resolvedPath}" "${baseBranch}"`;
@@ -230,7 +260,10 @@ export class WorktreeService {
 
 			// Store the parent branch in worktree config
 			try {
-				setWorktreeParentBranch(resolvedPath, baseBranch);
+				setWorktreeParentBranch(
+					resolvedPath,
+					resolvedExistingBranchRef || baseBranch,
+				);
 			} catch (error) {
 				console.error(
 					'Warning: Failed to set parent branch in worktree config:',
@@ -245,6 +278,23 @@ export class WorktreeService {
 				error:
 					error instanceof Error ? error.message : 'Failed to create worktree',
 			};
+		}
+	}
+
+	private hasLocalBranch(branch: string): boolean {
+		return this.hasReference(`refs/heads/${branch}`);
+	}
+
+	private hasReference(ref: string): boolean {
+		try {
+			execSync(`git rev-parse --verify --quiet "${ref}"`, {
+				cwd: this.rootPath,
+				encoding: 'utf8',
+				stdio: 'ignore',
+			});
+			return true;
+		} catch {
+			return false;
 		}
 	}
 

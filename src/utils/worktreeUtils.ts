@@ -34,7 +34,7 @@ interface WorktreeItem {
 /**
  * Get the project name from the current git repository
  */
-	export function getProjectName(rootPath?: string): string {
+export function getProjectName(rootPath?: string): string {
 	try {
 		const workingDir = rootPath || process.cwd();
 
@@ -50,14 +50,14 @@ interface WorktreeItem {
 			// https://github.com/user/project.git -> project
 			// git@github.com:user/project.git -> project
 			// /path/to/project.git -> project
-			const match = remoteUrl.match(/\/([^\/]+?)(?:\.git)?$/);
+			const match = remoteUrl.match(/\/([^/]+?)(?:\.git)?$/);
 			if (match && match[1]) {
 				return match[1];
 			}
 		} catch {
 			// If remote origin doesn't exist, fall back to directory name
 		}
-		
+
 		// Fall back to using the git repository root directory name
 		const gitRoot = execSync('git rev-parse --show-toplevel', {
 			cwd: workingDir,

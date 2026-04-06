@@ -103,14 +103,13 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 
 				<Box marginBottom={1}>
 					<Text dimColor>
-						Available placeholders: {'{project}'} - project name, {'{branch}'} - branch name
+						Available placeholders: {'{project}'} - project name, {'{branch}'} -
+						branch name
 					</Text>
 				</Box>
 
 				<Box marginBottom={1}>
-					<Text dimColor>
-						Default pattern: {defaultPattern}
-					</Text>
+					<Text dimColor>Default pattern: {defaultPattern}</Text>
 				</Box>
 
 				<Box>
@@ -148,7 +147,8 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 						Example: branch &quot;feature/my-feature&quot; → directory &quot;
 						{pattern
 							.replace('{project}', projectName)
-							.replace('{branch}', 'feature-my-feature')}&quot;
+							.replace('{branch}', 'feature-my-feature')}
+						&quot;
 					</Text>
 				</Box>
 			)}

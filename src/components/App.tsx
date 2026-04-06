@@ -62,7 +62,10 @@ const App: React.FC = React.memo(function App() {
 
 	const sessionManager = sessionManagerRef.current;
 	const worktreeService = worktreeServiceRef.current;
-	const rootPath = React.useMemo(() => worktreeService.getRootPath(), [worktreeService]);
+	const rootPath = React.useMemo(
+		() => worktreeService.getRootPath(),
+		[worktreeService],
+	);
 	const [activeSession, setActiveSession] = useState<SessionType | null>(null);
 	const [selectedWorktree, setSelectedWorktree] = useState<Worktree | null>(
 		null,
@@ -262,7 +265,10 @@ const App: React.FC = React.memo(function App() {
 							return;
 						}
 
-						const branchName = (worktree.branch || '').replace('refs/heads/', '');
+						const branchName = (worktree.branch || '').replace(
+							'refs/heads/',
+							'',
+						);
 						const zellijResult = await ZellijService.createWorktreeTab(
 							worktree.path,
 							branchName,
@@ -318,10 +324,7 @@ const App: React.FC = React.memo(function App() {
 						}
 
 						const mapped = mapCommand(defaultCommand);
-						let session = sessionManager.createSession(
-							worktree.path,
-							mapped,
-						);
+						let session = sessionManager.createSession(worktree.path, mapped);
 						setActiveSession(session);
 						setView('session');
 					}
@@ -432,12 +435,18 @@ const App: React.FC = React.memo(function App() {
 		path: string,
 		branch: string,
 		baseBranch: string,
+		existingBranchRef?: string,
 	) => {
 		setView('creating-worktree');
 		setError(null);
 
 		// Create the worktree
-		const result = worktreeService.createWorktree(path, branch, baseBranch);
+		const result = worktreeService.createWorktree(
+			path,
+			branch,
+			baseBranch,
+			existingBranchRef,
+		);
 
 		if (result.success) {
 			// Success - determine how to handle the new worktree
@@ -462,7 +471,13 @@ const App: React.FC = React.memo(function App() {
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
 						if (isExternalOpenCommand(defaultCommand)) {
-							if (openExternalWorktree(defaultCommand, newWorktree.path, 'new-worktree')) {
+							if (
+								openExternalWorktree(
+									defaultCommand,
+									newWorktree.path,
+									'new-worktree',
+								)
+							) {
 								handleReturnToMenu();
 							}
 
@@ -510,7 +525,13 @@ const App: React.FC = React.memo(function App() {
 					const defaultCommand = getDefaultCommandType(commandAvailability);
 					if (defaultCommand) {
 						if (isExternalOpenCommand(defaultCommand)) {
-							if (openExternalWorktree(defaultCommand, newWorktree.path, 'new-worktree')) {
+							if (
+								openExternalWorktree(
+									defaultCommand,
+									newWorktree.path,
+									'new-worktree',
+								)
+							) {
 								handleReturnToMenu();
 							}
 
@@ -625,9 +646,18 @@ const App: React.FC = React.memo(function App() {
 		// Check if we should use Zellij
 		if (isZellijAvailable && isInsideZellij) {
 			// Use Zellij to create a new tab/pane
-			const branchName = (selectedWorktree.branch || '').replace('refs/heads/', '');
+			const branchName = (selectedWorktree.branch || '').replace(
+				'refs/heads/',
+				'',
+			);
 			if (isExternalOpenCommand(commandType)) {
-				if (openExternalWorktree(commandType, selectedWorktree.path, 'command-selection')) {
+				if (
+					openExternalWorktree(
+						commandType,
+						selectedWorktree.path,
+						'command-selection',
+					)
+				) {
 					setSelectedWorktree(null);
 					handleReturnToMenu();
 				}
@@ -643,7 +673,11 @@ const App: React.FC = React.memo(function App() {
 
 			if (zellijResult.success) {
 				// Create a placeholder session for status tracking
-				sessionManager.createSession(selectedWorktree.path, mapCommand(commandType), true);
+				sessionManager.createSession(
+					selectedWorktree.path,
+					mapCommand(commandType),
+					true,
+				);
 
 				console.log(
 					'Successfully created Zellij session via command selection:',
@@ -672,7 +706,13 @@ const App: React.FC = React.memo(function App() {
 		} else {
 			// Fallback to traditional session management
 			if (isExternalOpenCommand(commandType)) {
-				if (openExternalWorktree(commandType, selectedWorktree.path, 'command-selection')) {
+				if (
+					openExternalWorktree(
+						commandType,
+						selectedWorktree.path,
+						'command-selection',
+					)
+				) {
 					setSelectedWorktree(null);
 					handleReturnToMenu();
 				}
@@ -817,7 +857,10 @@ const App: React.FC = React.memo(function App() {
 	if (view === 'command-selection' && selectedWorktree && commandAvailability) {
 		return (
 			<CommandSelection
-				worktreeBranch={(selectedWorktree.branch || '').replace('refs/heads/', '')}
+				worktreeBranch={(selectedWorktree.branch || '').replace(
+					'refs/heads/',
+					'',
+				)}
 				commandAvailability={commandAvailability}
 				onComplete={handleCommandSelection}
 				onCancel={handleCancelCommandSelection}
@@ -866,7 +909,8 @@ const App: React.FC = React.memo(function App() {
 							• <Text bold>codex</Text> - Fast AI code completion
 						</Text>
 						<Text>
-							• <Text bold>codex-app</Text> - Open the selected worktree in the Codex app
+							• <Text bold>codex-app</Text> - Open the selected worktree in the
+							Codex app
 						</Text>
 						<Text>
 							• <Text bold>cursor</Text> - Open the selected worktree in Cursor
@@ -887,7 +931,7 @@ const App: React.FC = React.memo(function App() {
 		};
 
 		return <NoCommandsView />;
-}
+	}
 
 	if (view === 'preset-selector') {
 		return (

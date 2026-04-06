@@ -117,8 +117,12 @@ describe('generateWorktreeDirectory', () => {
 				.mockReturnValueOnce('https://github.com/user/myproject.git\n')
 				.mockReturnValueOnce('/path/to/myproject\n');
 
-			expect(generateWorktreeDirectory('main')).toBe('../myproject-worktrees/myproject-main');
-			expect(generateWorktreeDirectory('develop')).toBe('../myproject-worktrees/myproject-develop');
+			expect(generateWorktreeDirectory('main')).toBe(
+				'../myproject-worktrees/myproject-main',
+			);
+			expect(generateWorktreeDirectory('develop')).toBe(
+				'../myproject-worktrees/myproject-develop',
+			);
 		});
 
 		it('should sanitize branch names properly', () => {
@@ -152,10 +156,7 @@ describe('generateWorktreeDirectory', () => {
 				.mockReturnValueOnce('/path/to/coolproject\n');
 
 			expect(
-				generateWorktreeDirectory(
-					'bugfix/123',
-					'/tmp/{project}/{branch}-wt',
-				),
+				generateWorktreeDirectory('bugfix/123', '/tmp/{project}/{branch}-wt'),
 			).toBe('/tmp/coolproject/bugfix-123-wt');
 		});
 
