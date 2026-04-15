@@ -441,11 +441,15 @@ const App: React.FC = React.memo(function App() {
 		setError(null);
 
 		// Create the worktree
+		const worktreeConfig = configurationManager.getWorktreeConfig();
 		const result = worktreeService.createWorktree(
 			path,
 			branch,
 			baseBranch,
 			existingBranchRef,
+			{
+				refreshRemote: worktreeConfig.refreshRemoteBeforeCreate ?? true,
+			},
 		);
 
 		if (result.success) {

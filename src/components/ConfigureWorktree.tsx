@@ -22,6 +22,9 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 	const [autoDirectory, setAutoDirectory] = useState(
 		worktreeConfig.autoDirectory,
 	);
+	const [refreshRemoteBeforeCreate, setRefreshRemoteBeforeCreate] = useState(
+		worktreeConfig.refreshRemoteBeforeCreate ?? true,
+	);
 	const projectName = getProjectName();
 	const defaultPattern = `../{project}-worktrees/{project}-{branch}`;
 	const [pattern, setPattern] = useState(
@@ -49,6 +52,10 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 			value: 'pattern',
 		},
 		{
+			label: `Refresh Remotes Before Create: ${refreshRemoteBeforeCreate ? '✅ Enabled' : '❌ Disabled'}`,
+			value: 'refresh-remote',
+		},
+		{
 			label: '💾 Save Changes',
 			value: 'save',
 		},
@@ -67,11 +74,15 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 				setTempPattern(pattern);
 				setEditMode('pattern');
 				break;
+			case 'refresh-remote':
+				setRefreshRemoteBeforeCreate(!refreshRemoteBeforeCreate);
+				break;
 			case 'save':
 				// Save the configuration
 				configurationManager.setWorktreeConfig({
 					autoDirectory,
 					autoDirectoryPattern: pattern,
+					refreshRemoteBeforeCreate,
 				});
 				onComplete();
 				break;
@@ -138,7 +149,9 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 			</Box>
 
 			<Box marginBottom={1}>
-				<Text dimColor>Configure automatic worktree directory generation</Text>
+				<Text dimColor>
+					Configure automatic worktree directory generation and remote refresh
+				</Text>
 			</Box>
 
 			{autoDirectory && (
@@ -161,6 +174,13 @@ const ConfigureWorktree: React.FC<ConfigureWorktreeProps> = ({onComplete}) => {
 					<Text color={isSelected ? 'greenBright' : undefined}>{label}</Text>
 				)}
 			/>
+
+			<Box marginTop={1}>
+				<Text dimColor>
+					When enabled, CCManager runs `git fetch --all --prune` before branch
+					selection and worktree creation.
+				</Text>
+			</Box>
 
 			<Box marginTop={1}>
 				<Text dimColor>

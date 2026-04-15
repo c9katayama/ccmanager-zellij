@@ -91,6 +91,7 @@ export interface StatusHookConfig {
 export interface WorktreeConfig {
 	autoDirectory: boolean;
 	autoDirectoryPattern?: string; // Optional pattern for directory generation
+	refreshRemoteBeforeCreate?: boolean;
 }
 
 export interface CommandConfig {

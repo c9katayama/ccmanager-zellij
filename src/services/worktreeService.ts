@@ -4,6 +4,10 @@ import path from 'path';
 import {BranchReference, Worktree} from '../types/index.js';
 import {setWorktreeParentBranch} from '../utils/worktreeConfig.js';
 
+interface CreateWorktreeOptions {
+	refreshRemote?: boolean;
+}
+
 export class WorktreeService {
 	private rootPath: string;
 	private gitRootPath: string;
@@ -221,19 +225,47 @@ export class WorktreeService {
 		}
 	}
 
+	refreshRemoteBranches(): {success: boolean; error?: string} {
+		try {
+			execSync('git fetch --all --prune', {
+				cwd: this.gitRootPath,
+				encoding: 'utf8',
+			});
+
+			return {success: true};
+		} catch (error) {
+			return {
+				success: false,
+				error:
+					error instanceof Error
+						? error.message
+						: 'Failed to refresh remote branches',
+			};
+		}
+	}
+
 	createWorktree(
 		worktreePath: string,
 		branch: string,
 		baseBranch: string,
 		existingBranchRef?: string,
+		options?: CreateWorktreeOptions,
 	): {success: boolean; error?: string} {
 		try {
+			if (options?.refreshRemote) {
+				const refreshResult = this.refreshRemoteBranches();
+				if (!refreshResult.success) {
+					return refreshResult;
+				}
+			}
+
 			// Resolve the worktree path relative to the git repository root
 			const resolvedPath = path.isAbsolute(worktreePath)
 				? worktreePath
 				: path.join(this.gitRootPath, worktreePath);
 
 			const branchExists = this.hasLocalBranch(branch);
+			const resolvedBaseBranch = this.getPreferredBaseBranchRef(baseBranch);
 			const resolvedExistingBranchRef =
 				existingBranchRef && this.hasReference(existingBranchRef)
 					? existingBranchRef
@@ -249,8 +281,8 @@ export class WorktreeService {
 			) {
 				command = `git worktree add --track -b "${branch}" "${resolvedPath}" "${resolvedExistingBranchRef}"`;
 			} else {
-				// Create new branch from specified base branch
-				command = `git worktree add -b "${branch}" "${resolvedPath}" "${baseBranch}"`;
+				// Create a new branch without inheriting the base branch's upstream.
+				command = `git worktree add --no-track -b "${branch}" "${resolvedPath}" "${resolvedBaseBranch}"`;
 			}
 
 			execSync(command, {
@@ -262,7 +294,7 @@ export class WorktreeService {
 			try {
 				setWorktreeParentBranch(
 					resolvedPath,
-					resolvedExistingBranchRef || baseBranch,
+					resolvedExistingBranchRef || resolvedBaseBranch,
 				);
 			} catch (error) {
 				console.error(
@@ -283,6 +315,22 @@ export class WorktreeService {
 
 	private hasLocalBranch(branch: string): boolean {
 		return this.hasReference(`refs/heads/${branch}`);
+	}
+
+	private getPreferredBaseBranchRef(baseBranch: string): string {
+		if (baseBranch.includes('/')) {
+			return baseBranch;
+		}
+
+		const defaultBranch = this.getDefaultBranch();
+		if (baseBranch !== defaultBranch) {
+			return baseBranch;
+		}
+
+		const remoteDefaultBranch = `origin/${defaultBranch}`;
+		return this.hasReference(remoteDefaultBranch)
+			? remoteDefaultBranch
+			: baseBranch;
 	}
 
 	private hasReference(ref: string): boolean {

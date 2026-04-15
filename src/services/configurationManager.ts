@@ -17,6 +17,13 @@ export class ConfigurationManager {
 	private legacyShortcutsPath: string;
 	private config: ConfigurationData = {};
 
+	private getDefaultWorktreeConfig(): WorktreeConfig {
+		return {
+			autoDirectory: true,
+			refreshRemoteBeforeCreate: true,
+		};
+	}
+
 	constructor() {
 		// Determine config directory based on platform
 		const homeDir = homedir();
@@ -67,8 +74,11 @@ export class ConfigurationManager {
 			this.config.statusHooks = {};
 		}
 		if (!this.config.worktree) {
+			this.config.worktree = this.getDefaultWorktreeConfig();
+		} else {
 			this.config.worktree = {
-				autoDirectory: true,
+				...this.getDefaultWorktreeConfig(),
+				...this.config.worktree,
 			};
 		}
 		if (!this.config.command) {
@@ -138,11 +148,10 @@ export class ConfigurationManager {
 	}
 
 	getWorktreeConfig(): WorktreeConfig {
-		return (
-			this.config.worktree || {
-				autoDirectory: true,
-			}
-		);
+		return {
+			...this.getDefaultWorktreeConfig(),
+			...this.config.worktree,
+		};
 	}
 
 	setWorktreeConfig(worktreeConfig: WorktreeConfig): void {

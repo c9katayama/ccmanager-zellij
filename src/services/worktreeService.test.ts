@@ -184,8 +184,58 @@ refs/remotes/origin/feature/remote
 
 			expect(result).toEqual({success: true});
 			expect(execSync).toHaveBeenCalledWith(
-				'git worktree add -b "new-feature" "/path/to/worktree" "develop"',
+				'git worktree add --no-track -b "new-feature" "/path/to/worktree" "develop"',
 				expect.any(Object),
+			);
+		});
+
+		it('should refresh remotes before creating a worktree when enabled', () => {
+			mockedExecSync.mockImplementation((cmd, _options) => {
+				if (typeof cmd !== 'string') {
+					throw new Error('Unexpected command');
+				}
+
+				if (cmd === 'git rev-parse --git-common-dir') {
+					return '/fake/path/.git\n';
+				}
+
+				if (cmd === 'git fetch --all --prune') {
+					return '';
+				}
+
+				if (cmd.includes('symbolic-ref')) {
+					return 'main\n';
+				}
+
+				if (
+					cmd === 'git rev-parse --verify --quiet "refs/heads/new-feature"' ||
+					cmd === 'git rev-parse --verify --quiet "refs/remotes/origin/main"'
+				) {
+					throw new Error('Branch not found');
+				}
+
+				if (cmd === 'git rev-parse --verify --quiet "origin/main"') {
+					return 'hash';
+				}
+
+				return '';
+			});
+
+			const result = service.createWorktree(
+				'/path/to/worktree',
+				'new-feature',
+				'main',
+				undefined,
+				{refreshRemote: true},
+			);
+
+			expect(result).toEqual({success: true});
+			expect(execSync).toHaveBeenCalledWith(
+				'git fetch --all --prune',
+				expect.objectContaining({
+					cwd: '/fake/path',
+					encoding: 'utf8',
+				}),
 			);
 		});
 
@@ -238,7 +288,78 @@ refs/remotes/origin/feature/remote
 
 			expect(result).toEqual({success: true});
 			expect(execSync).toHaveBeenCalledWith(
-				'git worktree add -b "new-feature" "/path/to/worktree" "main"',
+				'git worktree add --no-track -b "new-feature" "/path/to/worktree" "main"',
+				expect.any(Object),
+			);
+		});
+
+		it('should prefer origin default branch over stale local default branch', () => {
+			mockedExecSync.mockImplementation((cmd, _options) => {
+				if (typeof cmd !== 'string') {
+					throw new Error('Unexpected command');
+				}
+
+				if (cmd === 'git rev-parse --git-common-dir') {
+					return '/fake/path/.git\n';
+				}
+
+				if (cmd.includes('symbolic-ref')) {
+					return 'main\n';
+				}
+
+				if (cmd === 'git rev-parse --verify --quiet "refs/heads/new-feature"') {
+					throw new Error('Branch not found');
+				}
+
+				if (cmd === 'git rev-parse --verify --quiet "origin/main"') {
+					return 'hash';
+				}
+
+				return '';
+			});
+
+			const result = service.createWorktree(
+				'/path/to/worktree',
+				'new-feature',
+				'main',
+			);
+
+			expect(result).toEqual({success: true});
+			expect(execSync).toHaveBeenCalledWith(
+				'git worktree add --no-track -b "new-feature" "/path/to/worktree" "origin/main"',
+				expect.any(Object),
+			);
+		});
+
+		it('should stop worktree creation when remote refresh fails', () => {
+			mockedExecSync.mockImplementation((cmd, _options) => {
+				if (typeof cmd !== 'string') {
+					throw new Error('Unexpected command');
+				}
+
+				if (cmd === 'git rev-parse --git-common-dir') {
+					return '/fake/path/.git\n';
+				}
+
+				if (cmd === 'git fetch --all --prune') {
+					throw new Error('fetch failed');
+				}
+
+				throw new Error('Command not mocked: ' + cmd);
+			});
+
+			const result = service.createWorktree(
+				'/path/to/worktree',
+				'new-feature',
+				'main',
+				undefined,
+				{refreshRemote: true},
+			);
+
+			expect(result.success).toBe(false);
+			expect(result.error).toContain('fetch failed');
+			expect(execSync).not.toHaveBeenCalledWith(
+				expect.stringContaining('git worktree add'),
 				expect.any(Object),
 			);
 		});

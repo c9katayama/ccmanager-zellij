@@ -142,6 +142,37 @@ describe('ConfigurationManager - Command Presets', () => {
 		});
 	});
 
+	describe('worktree remote refresh', () => {
+		it('should enable remote refresh before worktree creation by default', () => {
+			delete mockConfigData.worktree;
+			configManager = new ConfigurationManager();
+
+			expect(configManager.getWorktreeConfig()).toEqual({
+				autoDirectory: true,
+				refreshRemoteBeforeCreate: true,
+			});
+		});
+
+		it('should preserve remote refresh setting when saving worktree config', () => {
+			configManager.setWorktreeConfig({
+				autoDirectory: false,
+				autoDirectoryPattern: '../custom/{branch}',
+				refreshRemoteBeforeCreate: false,
+			});
+
+			expect(configManager.getWorktreeConfig()).toEqual({
+				autoDirectory: false,
+				autoDirectoryPattern: '../custom/{branch}',
+				refreshRemoteBeforeCreate: false,
+			});
+
+			expect(writeFileSync).toHaveBeenCalledWith(
+				expect.stringContaining('config.json'),
+				expect.stringContaining('"refreshRemoteBeforeCreate": false'),
+			);
+		});
+	});
+
 	describe('getDefaultPreset', () => {
 		it('should return the default preset', () => {
 			mockConfigData.commandPresets = {

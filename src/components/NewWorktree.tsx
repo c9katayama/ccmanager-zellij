@@ -1,4 +1,4 @@
-import React, {useState, useMemo} from 'react';
+import React, {useEffect, useState, useMemo} from 'react';
 import {Box, Text, useInput} from 'ink';
 import TextInput from 'ink-text-input';
 import SelectInput from 'ink-select-input';
@@ -103,6 +103,40 @@ const resolveExistingBranch = (
 	return localMatch || exactNameMatches[0];
 };
 
+const sortBaseBranchItems = (
+	branchItems: BranchItem[],
+	defaultBranch: string,
+): BranchItem[] => {
+	const getPriority = (item: BranchItem): number => {
+		if (
+			item.value.name === defaultBranch &&
+			item.value.isRemote &&
+			item.value.remoteName === 'origin'
+		) {
+			return 0;
+		}
+
+		if (item.value.name === defaultBranch && !item.value.isRemote) {
+			return 1;
+		}
+
+		if (item.value.name === defaultBranch) {
+			return 2;
+		}
+
+		return 3;
+	};
+
+	return [...branchItems].sort((left, right) => {
+		const priorityDelta = getPriority(left) - getPriority(right);
+		if (priorityDelta !== 0) {
+			return priorityDelta;
+		}
+
+		return left.label.localeCompare(right.label);
+	});
+};
+
 const NewWorktree: React.FC<NewWorktreeProps> = React.memo(
 	({onComplete, onCancel, rootPath}) => {
 		const worktreeConfig = useMemo(
@@ -110,6 +144,8 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(
 			[],
 		);
 		const isAutoDirectory = worktreeConfig.autoDirectory;
+		const shouldRefreshRemoteBeforeCreate =
+			worktreeConfig.refreshRemoteBeforeCreate ?? true;
 		const [step, setStep] = useState<Step>(isAutoDirectory ? 'branch' : 'path');
 		const [path, setPath] = useState('');
 		const [branch, setBranch] = useState('');
@@ -117,14 +153,34 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(
 		const [baseBranchQuery, setBaseBranchQuery] = useState('');
 		const [branchFocus, setBranchFocus] = useState<FocusTarget>('input');
 		const [baseBranchFocus, setBaseBranchFocus] = useState<FocusTarget>('list');
+		const [branchReferences, setBranchReferences] = useState<BranchReference[]>(
+			[],
+		);
+		const [defaultBranch, setDefaultBranch] = useState('main');
+		const [isRefreshingBranches, setIsRefreshingBranches] = useState(true);
+		const [refreshError, setRefreshError] = useState<string | null>(null);
+		const [refreshNonce, setRefreshNonce] = useState(0);
 
-		const {branchReferences, defaultBranch} = useMemo(() => {
+		useEffect(() => {
+			setIsRefreshingBranches(true);
+			setRefreshError(null);
+
 			const service = new WorktreeService();
-			return {
-				branchReferences: service.getBranchReferences(),
-				defaultBranch: service.getDefaultBranch(),
-			};
-		}, []);
+			if (shouldRefreshRemoteBeforeCreate) {
+				const refreshResult = service.refreshRemoteBranches();
+				if (!refreshResult.success) {
+					setRefreshError(
+						refreshResult.error || 'Failed to refresh remote branches.',
+					);
+					setIsRefreshingBranches(false);
+					return;
+				}
+			}
+
+			setBranchReferences(service.getBranchReferences());
+			setDefaultBranch(service.getDefaultBranch());
+			setIsRefreshingBranches(false);
+		}, [refreshNonce, shouldRefreshRemoteBeforeCreate]);
 
 		const branchItems = useMemo<BranchItem[]>(
 			() =>
@@ -144,17 +200,8 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(
 		);
 
 		const filteredBaseBranchItems = useMemo(() => {
-			const defaultItems = branchItems.filter(
-				item =>
-					item.value.name === defaultBranch &&
-					(!item.value.isRemote || item.value.remoteName === 'origin'),
-			);
-			const otherItems = branchItems.filter(
-				item => !defaultItems.includes(item),
-			);
-
 			return filterBranchItems(
-				[...defaultItems, ...otherItems],
+				sortBaseBranchItems(branchItems, defaultBranch),
 				baseBranchQuery,
 			);
 		}, [baseBranchQuery, branchItems, defaultBranch]);
@@ -178,6 +225,15 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(
 		useInput((input, key) => {
 			if (shortcutManager.matchesShortcut('cancel', input, key)) {
 				onCancel();
+				return;
+			}
+
+			if (refreshError && input.toLowerCase() === 'r') {
+				setRefreshNonce(current => current + 1);
+				return;
+			}
+
+			if (isRefreshingBranches || refreshError) {
 				return;
 			}
 
@@ -260,6 +316,49 @@ const NewWorktree: React.FC<NewWorktreeProps> = React.memo(
 
 			onComplete(finalPath, branch, item.value.ref);
 		};
+
+		if (isRefreshingBranches) {
+			return (
+				<Box flexDirection="column">
+					<Box marginBottom={1}>
+						<Text bold color="green">
+							Create New Worktree
+						</Text>
+					</Box>
+					<Text>Refreshing remote branches...</Text>
+					{shouldRefreshRemoteBeforeCreate ? (
+						<Text dimColor>
+							Running `git fetch --all --prune` before branch selection.
+						</Text>
+					) : null}
+					<Box marginTop={1}>
+						<Text dimColor>
+							Press {shortcutManager.getShortcutDisplay('cancel')} to cancel
+						</Text>
+					</Box>
+				</Box>
+			);
+		}
+
+		if (refreshError) {
+			return (
+				<Box flexDirection="column">
+					<Box marginBottom={1}>
+						<Text bold color="green">
+							Create New Worktree
+						</Text>
+					</Box>
+					<Text color="red">Failed to refresh remote branches.</Text>
+					<Text dimColor>{refreshError}</Text>
+					<Box marginTop={1}>
+						<Text dimColor>
+							Press <Text color="green">r</Text> to retry or{' '}
+							{shortcutManager.getShortcutDisplay('cancel')} to cancel
+						</Text>
+					</Box>
+				</Box>
+			);
+		}
 
 		return (
 			<Box flexDirection="column">
