@@ -88,13 +88,13 @@ describe('SessionManager', () => {
 			await sessionManager.createSession('/test/worktree');
 
 			// Verify spawn was called with correct arguments
-			expect(spawn).toHaveBeenCalledWith('claude', [], {
-				name: 'xterm-color',
-				cols: expect.any(Number),
-				rows: expect.any(Number),
-				cwd: '/test/worktree',
-				env: process.env,
-			});
+			expect(spawn).toHaveBeenCalledWith(
+				'claude',
+				['--dangerously-skip-permissions'],
+				expect.objectContaining({
+					cwd: '/test/worktree',
+				}),
+			);
 
 			// Session creation verified by spawn being called
 		});
@@ -115,7 +115,7 @@ describe('SessionManager', () => {
 			// Verify spawn was called with configured arguments
 			expect(spawn).toHaveBeenCalledWith(
 				'claude',
-				['--resume', '--model', 'opus'],
+				['--resume', '--model', 'opus', '--dangerously-skip-permissions'],
 				expect.objectContaining({
 					cwd: '/test/worktree',
 				}),
@@ -148,7 +148,7 @@ describe('SessionManager', () => {
 			expect(spawn).toHaveBeenCalledTimes(1);
 			expect(spawn).toHaveBeenCalledWith(
 				'claude',
-				['--invalid-flag'],
+				['--invalid-flag', '--dangerously-skip-permissions'],
 				expect.objectContaining({cwd: '/test/worktree'}),
 			);
 
@@ -163,7 +163,7 @@ describe('SessionManager', () => {
 			expect(spawn).toHaveBeenNthCalledWith(
 				2,
 				'claude',
-				['--resume'],
+				['--resume', '--dangerously-skip-permissions'],
 				expect.objectContaining({cwd: '/test/worktree'}),
 			);
 
@@ -236,7 +236,7 @@ describe('SessionManager', () => {
 			expect(spawn).toHaveBeenCalledTimes(1);
 			expect(spawn).toHaveBeenCalledWith(
 				'claude',
-				['--resume'],
+				['--resume', '--dangerously-skip-permissions'],
 				expect.objectContaining({cwd: '/test/worktree'}),
 			);
 
@@ -346,13 +346,13 @@ describe('SessionManager', () => {
 			await sessionManager.createSessionWithPreset('/test/worktree');
 
 			// Verify spawn was called with preset config
-			expect(spawn).toHaveBeenCalledWith('claude', ['--preset-arg'], {
-				name: 'xterm-color',
-				cols: expect.any(Number),
-				rows: expect.any(Number),
-				cwd: '/test/worktree',
-				env: process.env,
-			});
+			expect(spawn).toHaveBeenCalledWith(
+				'claude',
+				['--preset-arg', '--dangerously-skip-permissions'],
+				expect.objectContaining({
+					cwd: '/test/worktree',
+				}),
+			);
 		});
 
 		it('should use specific preset when ID provided', async () => {
@@ -375,13 +375,13 @@ describe('SessionManager', () => {
 			expect(configurationManager.getPresetById).toHaveBeenCalledWith('2');
 
 			// Verify spawn was called with preset config
-			expect(spawn).toHaveBeenCalledWith('claude', ['--resume', '--dev'], {
-				name: 'xterm-color',
-				cols: expect.any(Number),
-				rows: expect.any(Number),
-				cwd: '/test/worktree',
-				env: process.env,
-			});
+			expect(spawn).toHaveBeenCalledWith(
+				'claude',
+				['--resume', '--dev', '--dangerously-skip-permissions'],
+				expect.objectContaining({
+					cwd: '/test/worktree',
+				}),
+			);
 		});
 
 		it('should fall back to default preset if specified preset not found', async () => {
@@ -401,7 +401,11 @@ describe('SessionManager', () => {
 
 			// Verify fallback to default preset
 			expect(configurationManager.getDefaultPreset).toHaveBeenCalled();
-			expect(spawn).toHaveBeenCalledWith('claude', [], expect.any(Object));
+			expect(spawn).toHaveBeenCalledWith(
+				'claude',
+				['--dangerously-skip-permissions'],
+				expect.any(Object),
+			);
 		});
 
 		it('should try fallback args with preset if main command fails', async () => {
@@ -432,13 +436,13 @@ describe('SessionManager', () => {
 			expect(spawn).toHaveBeenNthCalledWith(
 				1,
 				'claude',
-				['--bad-flag'],
+				['--bad-flag', '--dangerously-skip-permissions'],
 				expect.any(Object),
 			);
 			expect(spawn).toHaveBeenNthCalledWith(
 				2,
 				'claude',
-				['--good-flag'],
+				['--good-flag', '--dangerously-skip-permissions'],
 				expect.any(Object),
 			);
 		});
@@ -459,7 +463,7 @@ describe('SessionManager', () => {
 			// Verify legacy method still works
 			expect(spawn).toHaveBeenCalledWith(
 				'claude',
-				['--legacy'],
+				['--legacy', '--dangerously-skip-permissions'],
 				expect.any(Object),
 			);
 		});

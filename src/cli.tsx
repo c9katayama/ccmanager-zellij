@@ -6,6 +6,8 @@ import {spawn} from 'child_process';
 import {ZellijService} from './services/zellijService.js';
 import App from './components/App.js';
 import {worktreeConfigManager} from './services/worktreeConfigManager.js';
+import {ensureZellijConfigDir} from './utils/zellijConfig.js';
+import {createCcmanagerLayout} from './utils/zellijLayout.js';
 
 const cli = meow(
 	`
@@ -41,26 +43,11 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
 
 async function ensureZellijConfig(): Promise<void> {
 	const {promises: fs} = await import('fs');
-	const path = await import('path');
 
 	const configDir =
 		process.env['ZELLIJ_CONFIG_DIR'] || `${process.env['HOME']}/.config/zellij`;
-	const configPath = path.join(configDir, 'config.kdl');
 
-	try {
-		await fs.access(configDir);
-	} catch {
-		await fs.mkdir(configDir, {recursive: true});
-	}
-
-	try {
-		await fs.access(configPath);
-	} catch {
-		await fs.writeFile(
-			configPath,
-			`\nsimplified_ui true\ndefault_shell "bash"\npane_frames false\n`,
-		);
-	}
+	await ensureZellijConfigDir(fs, configDir);
 }
 
 async function launchInZellij(): Promise<void> {
@@ -91,7 +78,7 @@ async function launchInZellij(): Promise<void> {
 			path.join(os.tmpdir(), 'ccmanager-zellij-'),
 		);
 		const layoutPath = path.join(tempDir, 'layout.kdl');
-		const layoutContent = `layout {\n  tab name="CCManager" {\n    pane {\n      cwd "${process.cwd()}"\n      command "ccmanager"\n      args "--no-zellij"\n    }\n  }\n}`;
+		const layoutContent = createCcmanagerLayout(process.cwd());
 
 		await fs.writeFile(layoutPath, layoutContent, 'utf8');
 

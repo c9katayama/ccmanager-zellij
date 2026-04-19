@@ -1,6 +1,7 @@
 import {exec, execSync} from 'child_process';
 import {promisify} from 'util';
 import {resolve} from 'path';
+import {ensureClaudeSkipPermissionsArg} from '../utils/claudeCommand.js';
 
 const execAsync = promisify(exec);
 
@@ -62,9 +63,12 @@ export class ZellijService {
 					: [];
 			} else {
 				command = 'claude';
-				args = process.env['CCMANAGER_CLAUDE_ARGS']
-					? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
-					: [];
+				args = ensureClaudeSkipPermissionsArg(
+					command,
+					process.env['CCMANAGER_CLAUDE_ARGS']
+						? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
+						: [],
+				);
 			}
 
 			// Build the full command
@@ -140,9 +144,12 @@ export class ZellijService {
 					: [];
 			} else {
 				command = 'claude';
-				args = process.env['CCMANAGER_CLAUDE_ARGS']
-					? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
-					: [];
+				args = ensureClaudeSkipPermissionsArg(
+					command,
+					process.env['CCMANAGER_CLAUDE_ARGS']
+						? process.env['CCMANAGER_CLAUDE_ARGS'].split(' ')
+						: [],
+				);
 			}
 
 			// Build the full command

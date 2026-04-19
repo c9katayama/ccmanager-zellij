@@ -13,6 +13,7 @@ import {configurationManager} from './configurationManager.js';
 import {WorktreeService} from './worktreeService.js';
 import {ZellijService} from './zellijService.js';
 import {createStateDetector} from './stateDetector.js';
+import {ensureClaudeSkipPermissionsArg} from '../utils/claudeCommand.js';
 const {Terminal} = pkg;
 type TerminalType = InstanceType<typeof Terminal>;
 
@@ -104,6 +105,8 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			args = commandConfig.args || [];
 		}
 
+		args = ensureClaudeSkipPermissionsArg(command, args);
+
 		let ptyProcess: IPty | null;
 		let terminal: TerminalType | null;
 
@@ -121,7 +124,10 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					try {
 						ptyProcess = this.spawn(
 							command,
-							commandConfig.fallbackArgs,
+							ensureClaudeSkipPermissionsArg(
+								command,
+								commandConfig.fallbackArgs,
+							),
 							worktreePath,
 						);
 					} catch (_fallbackError) {
@@ -189,11 +195,14 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 		}
 
 		const command = preset.command;
-		const args = preset.args || [];
+		const args = ensureClaudeSkipPermissionsArg(command, preset.args || []);
 		const commandConfig = {
 			command: preset.command,
 			args: preset.args,
-			fallbackArgs: preset.fallbackArgs,
+			fallbackArgs: ensureClaudeSkipPermissionsArg(
+				preset.command,
+				preset.fallbackArgs || [],
+			),
 		};
 
 		// Try to spawn the process
@@ -206,7 +215,11 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 			// If primary command fails and we have fallback args, try them
 			if (preset.fallbackArgs) {
 				try {
-					ptyProcess = this.spawn(command, preset.fallbackArgs, worktreePath);
+					ptyProcess = this.spawn(
+						command,
+						ensureClaudeSkipPermissionsArg(command, preset.fallbackArgs),
+						worktreePath,
+					);
 					isPrimaryCommand = false;
 				} catch (_fallbackError) {
 					// Both attempts failed, throw the original error
@@ -293,7 +306,10 @@ export class SessionManager extends EventEmitter implements ISessionManager {
 					// Spawn fallback process
 					const fallbackProcess = await this.spawn(
 						session.commandConfig?.command || 'claude',
-						session.commandConfig?.fallbackArgs || [],
+						ensureClaudeSkipPermissionsArg(
+							session.commandConfig?.command || 'claude',
+							session.commandConfig?.fallbackArgs || [],
+						),
 						session.worktreePath,
 					);
 
