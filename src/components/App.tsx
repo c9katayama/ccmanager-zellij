@@ -27,7 +27,7 @@ import {
 import {configurationManager} from '../services/configurationManager.js';
 
 const mapCommand = (c: CommandType): 'claude' | 'codex' =>
-	c === 'cursor' || c === 'codex-app' ? 'claude' : c;
+	isExternalOpenCommand(c) ? 'claude' : c;
 
 // Global flag to prevent title duplication
 let titleRendered = false;
@@ -413,7 +413,10 @@ const App: React.FC = React.memo(function App() {
 	};
 
 	const openExternalWorktree = (
-		commandType: Extract<CommandType, 'cursor' | 'codex-app'>,
+		commandType: Extract<
+			CommandType,
+			'cursor' | 'antigravity' | 'claude-app' | 'codex-app'
+		>,
 		worktreePath: string,
 		failureView: View,
 	): boolean => {
@@ -911,6 +914,14 @@ const App: React.FC = React.memo(function App() {
 						</Text>
 						<Text>
 							• <Text bold>codex</Text> - Fast AI code completion
+						</Text>
+						<Text>
+							• <Text bold>antigravity</Text> - Open the selected worktree in
+							Antigravity
+						</Text>
+						<Text>
+							• <Text bold>claude-app</Text> - Open the selected worktree in the
+							Claude desktop app
 						</Text>
 						<Text>
 							• <Text bold>codex-app</Text> - Open the selected worktree in the

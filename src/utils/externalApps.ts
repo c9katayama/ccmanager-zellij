@@ -3,7 +3,7 @@ import {CommandType} from '../types/index.js';
 
 export type ExternalOpenCommandType = Extract<
 	CommandType,
-	'cursor' | 'codex-app'
+	'cursor' | 'antigravity' | 'claude-app' | 'codex-app'
 >;
 
 interface ExternalAppDefinition {
@@ -18,6 +18,16 @@ const EXTERNAL_APPS: Record<ExternalOpenCommandType, ExternalAppDefinition> = {
 		appName: 'Cursor',
 		cliCommand: 'cursor',
 		label: 'Cursor',
+	},
+	antigravity: {
+		appName: 'Antigravity',
+		bundleId: 'com.google.antigravity',
+		label: 'Antigravity',
+	},
+	'claude-app': {
+		appName: 'Claude',
+		bundleId: 'com.anthropic.claudefordesktop',
+		label: 'Claude App',
 	},
 	'codex-app': {
 		appName: 'Codex',
@@ -55,7 +65,12 @@ function isMacOSAppAvailable(appName: string): boolean {
 export function isExternalOpenCommand(
 	commandType: CommandType,
 ): commandType is ExternalOpenCommandType {
-	return commandType === 'cursor' || commandType === 'codex-app';
+	return (
+		commandType === 'cursor' ||
+		commandType === 'antigravity' ||
+		commandType === 'claude-app' ||
+		commandType === 'codex-app'
+	);
 }
 
 export function isExternalCommandAvailable(

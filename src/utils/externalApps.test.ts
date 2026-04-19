@@ -20,12 +20,16 @@ describe('externalApps', () => {
 
 	it('detects external open command types', () => {
 		expect(isExternalOpenCommand('cursor')).toBe(true);
+		expect(isExternalOpenCommand('antigravity')).toBe(true);
+		expect(isExternalOpenCommand('claude-app')).toBe(true);
 		expect(isExternalOpenCommand('codex-app')).toBe(true);
 		expect(isExternalOpenCommand('codex')).toBe(false);
 	});
 
 	it('returns friendly labels', () => {
 		expect(getExternalAppLabel('cursor')).toBe('Cursor');
+		expect(getExternalAppLabel('antigravity')).toBe('Antigravity');
+		expect(getExternalAppLabel('claude-app')).toBe('Claude App');
 		expect(getExternalAppLabel('codex-app')).toBe('Codex App');
 	});
 
@@ -48,6 +52,26 @@ describe('externalApps', () => {
 		expect(execFileSync).toHaveBeenCalledWith(
 			'open',
 			['-b', 'com.openai.codex', '/tmp/project'],
+			{stdio: 'ignore'},
+		);
+	});
+
+	it('opens Antigravity via its bundle id', () => {
+		openWorktreeInExternalApp('antigravity', '/tmp/project');
+
+		expect(execFileSync).toHaveBeenCalledWith(
+			'open',
+			['-b', 'com.google.antigravity', '/tmp/project'],
+			{stdio: 'ignore'},
+		);
+	});
+
+	it('opens Claude App via its bundle id', () => {
+		openWorktreeInExternalApp('claude-app', '/tmp/project');
+
+		expect(execFileSync).toHaveBeenCalledWith(
+			'open',
+			['-b', 'com.anthropic.claudefordesktop', '/tmp/project'],
 			{stdio: 'ignore'},
 		);
 	});

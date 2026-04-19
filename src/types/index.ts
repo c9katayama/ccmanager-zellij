@@ -6,7 +6,13 @@ export type Terminal = InstanceType<typeof pkg.Terminal>;
 
 export type SessionState = 'idle' | 'busy' | 'waiting_input';
 
-export type CommandType = 'claude' | 'codex' | 'cursor' | 'codex-app';
+export type CommandType =
+	| 'claude'
+	| 'codex'
+	| 'cursor'
+	| 'antigravity'
+	| 'claude-app'
+	| 'codex-app';
 export type StateDetectionStrategy = 'claude' | 'gemini' | 'codex';
 
 export interface Worktree {

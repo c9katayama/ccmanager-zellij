@@ -5,6 +5,8 @@ import {isExternalCommandAvailable} from './externalApps.js';
 export interface CommandAvailability {
 	claude: boolean;
 	codex: boolean;
+	antigravity: boolean;
+	claudeApp: boolean;
 	codexApp: boolean;
 	cursor: boolean;
 	available: CommandType[];
@@ -34,17 +36,23 @@ export function checkCommandAvailability(): CommandAvailability {
 	const claude = isCommandAvailable('claude');
 	const codex = isCommandAvailable('codex');
 	const cursor = isExternalCommandAvailable('cursor');
+	const antigravity = isExternalCommandAvailable('antigravity');
+	const claudeApp = isExternalCommandAvailable('claude-app');
 	const codexApp = isExternalCommandAvailable('codex-app');
 
 	const available: CommandType[] = [];
 	if (claude) available.push('claude');
 	if (codex) available.push('codex');
 	if (cursor) available.push('cursor');
+	if (antigravity) available.push('antigravity');
+	if (claudeApp) available.push('claude-app');
 	if (codexApp) available.push('codex-app');
 
 	return {
 		claude,
 		codex,
+		antigravity,
+		claudeApp,
 		codexApp,
 		cursor,
 		available,
@@ -62,8 +70,10 @@ export function getDefaultCommandType(
 		return null;
 	}
 
-	// Preference order: Cursor > Codex App > Codex CLI > Claude
+	// Preference order: Cursor > Antigravity > Claude App > Codex App > Codex CLI > Claude
 	if (availability.cursor) return 'cursor';
+	if (availability.antigravity) return 'antigravity';
+	if (availability.claudeApp) return 'claude-app';
 	if (availability.codexApp) return 'codex-app';
 	if (availability.codex) return 'codex';
 	if (availability.claude) return 'claude';

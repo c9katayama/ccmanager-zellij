@@ -26,11 +26,25 @@ const CommandSelection: React.FC<CommandSelectionProps> = ({
 	// Build options based on available commands
 	const options: CommandOption[] = [];
 
-	// Order: Cursor -> Codex -> Claude
+	// Order: Cursor -> Antigravity -> Claude App -> Codex App -> Codex CLI -> Claude Code
 	if (commandAvailability.cursor) {
 		options.push({
 			label: '[U] Cursor - Open worktree in Cursor editor',
 			value: 'cursor',
+		});
+	}
+
+	if (commandAvailability.antigravity) {
+		options.push({
+			label: '[G] Antigravity - Open worktree in Antigravity',
+			value: 'antigravity',
+		});
+	}
+
+	if (commandAvailability.claudeApp) {
+		options.push({
+			label: '[D] Claude App - Open worktree in Claude desktop app',
+			value: 'claude-app',
 		});
 	}
 
